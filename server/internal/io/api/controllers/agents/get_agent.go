@@ -1,0 +1,55 @@
+package agents
+
+import (
+	"net/http"
+
+	"braces.dev/errtrace"
+	"github.com/labstack/echo/v4"
+
+	"github.com/doxanocap/arrow/server/internal/domain/entity/dto"
+	"github.com/doxanocap/arrow/server/internal/domain/entity/types"
+	"github.com/doxanocap/arrow/server/internal/domain/errs"
+	"github.com/doxanocap/arrow/server/internal/io/api/controllers/models"
+	"github.com/doxanocap/arrow/server/internal/pkg/ctxkey"
+)
+
+// GetAgent godoc
+//
+//	@Summary	Получить агента
+//	@Tags		agents
+//	@Produce	json
+//	@Param		agent_key	path		string	true	"Адрес агента"
+//	@Success	200			{object}	models.PublicAgent
+//	@Failure	400,404,500	{object}	errs.HTTPError
+//	@Router		/api/v1/agents/{agent_key} [get]
+func (c *Controller) GetAgent() echo.HandlerFunc {
+	return func(ectx echo.Context) error {
+		key, err := types.ParseAgentKey(ectx.Param("agent_key"))
+		if err != nil {
+			return errs.ErrBadRequest().WithPrivateErrs(err)
+		}
+
+		agent, err := c.service.Get(ectx.Request().Context(), dto.AgentFilter{Key: &key})
+		if err != nil {
+			return errtrace.Wrap(err)
+		}
+
+		return ectx.JSON(http.StatusOK, new(models.PublicAgent).FromEntity(agent))
+	}
+}
+
+// GetCurrentAgent godoc
+//
+//	@Summary	Получить текущего агента
+//	@Tags		private
+//	@Produce	json
+//	@Param		X-Session-Key	header		string	true	"Сессия: codex=<session_key> или claude=<UUID>"
+//	@Success	200				{object}	models.Agent
+//	@Failure	400,404,500		{object}	errs.HTTPError
+//	@Router		/api/v1/private/agents/me [get]
+func (c *Controller) GetCurrentAgent() echo.HandlerFunc {
+	return func(ectx echo.Context) error {
+		agent := ctxkey.Agent(ectx.Request().Context())
+		return ectx.JSON(http.StatusOK, new(models.Agent).FromEntity(agent))
+	}
+}

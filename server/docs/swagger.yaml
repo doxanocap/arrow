@@ -1,0 +1,834 @@
+basePath: /
+definitions:
+  agents.registerAgentReq:
+    properties:
+      agent_key:
+        example: agent-1
+        type: string
+      cwd:
+        example: /Users/me/project
+        type: string
+      description:
+        type: string
+      harness:
+        allOf:
+        - $ref: '#/definitions/types.Harness'
+        enum:
+        - codex
+        - claude
+        example: codex
+      role:
+        type: string
+      session_id:
+        type: string
+    required:
+    - agent_key
+    - cwd
+    - harness
+    - role
+    - session_id
+    type: object
+  agents.updateAgentReq:
+    properties:
+      cwd:
+        $ref: '#/definitions/types.CWD'
+      description:
+        type: string
+      harness:
+        enum:
+        - codex
+        - claude
+        example: claude
+        type: string
+      role:
+        example: review
+        type: string
+      session_id:
+        type: string
+    type: object
+  dto.Thread:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+        x-nullable: true
+      updated_at:
+        description: Unix seconds
+        type: integer
+    type: object
+  dto.ThreadPage:
+    properties:
+      next_cursor:
+        type: string
+        x-nullable: true
+      threads:
+        items:
+          $ref: '#/definitions/dto.Thread'
+        type: array
+    type: object
+  errs.HTTPError:
+    properties:
+      message:
+        type: string
+      public_error:
+        type: string
+      request_id:
+        type: string
+    type: object
+  messages.sendMessageReq:
+    properties:
+      parent_uid:
+        format: uuid
+        type: string
+      reply_to:
+        format: uuid
+        type: string
+      steer:
+        type: boolean
+      text:
+        example: Проверь индекс
+        maxLength: 16384
+        type: string
+      timeout_seconds:
+        example: 600
+        minimum: 1
+        type: integer
+      to:
+        items:
+          type: string
+        type: array
+    type: object
+  models.Agent:
+    properties:
+      agent_key:
+        example: agent-1
+        type: string
+      cwd:
+        $ref: '#/definitions/types.CWD'
+      description:
+        type: string
+      harness:
+        enum:
+        - codex
+        - claude
+        - system
+        type: string
+      role:
+        type: string
+    type: object
+  models.BuiltinStatus:
+    properties:
+      agent_key:
+        type: string
+      available:
+        type: boolean
+      error:
+        type: string
+        x-nullable: true
+    type: object
+  models.JobError:
+    properties:
+      at:
+        type: string
+      error:
+        type: string
+      job:
+        type: string
+    type: object
+  models.Message:
+    properties:
+      ack_at:
+        description: Время явного подтверждения ответа автором запроса.
+        type: string
+        x-nullable: true
+      delivery_state:
+        type: string
+      from:
+        type: string
+        x-nullable: true
+      id:
+        description: ID identifies the message sent to one recipient.
+        type: string
+      parent_uid:
+        type: string
+      received_at:
+        type: string
+        x-nullable: true
+      request_id:
+        type: string
+        x-nullable: true
+      responded_at:
+        type: string
+        x-nullable: true
+      response_id:
+        type: string
+        x-nullable: true
+      sent_at:
+        type: string
+      source:
+        example: telegram
+        type: string
+      steer_state:
+        type: string
+      text:
+        type: string
+      timeout_at:
+        type: string
+        x-nullable: true
+      to:
+        type: string
+        x-nullable: true
+      type:
+        allOf:
+        - $ref: '#/definitions/types.MessageType'
+        enum:
+        - request
+        - response
+        - steer
+    type: object
+  models.MessagePage:
+    properties:
+      messages:
+        items:
+          $ref: '#/definitions/models.Message'
+        type: array
+      next_after:
+        type: string
+    type: object
+  models.PublicAgent:
+    properties:
+      agent_key:
+        type: string
+      role:
+        type: string
+    type: object
+  models.SendRecipientResult:
+    properties:
+      error:
+        type: string
+      id:
+        type: string
+      parent_uid:
+        type: string
+      request_id:
+        type: string
+        x-nullable: true
+      to:
+        type: string
+    type: object
+  models.SendResult:
+    properties:
+      results:
+        items:
+          $ref: '#/definitions/models.SendRecipientResult'
+        type: array
+    type: object
+  models.Status:
+    properties:
+      agents:
+        items:
+          $ref: '#/definitions/models.BuiltinStatus'
+        type: array
+      last_error:
+        allOf:
+        - $ref: '#/definitions/models.JobError'
+        x-nullable: true
+      master:
+        type: string
+      telegram:
+        $ref: '#/definitions/models.TelegramStatus'
+    type: object
+  models.TelegramStatus:
+    properties:
+      enabled:
+        type: boolean
+    type: object
+  types.CWD:
+    type: object
+  types.Harness:
+    enum:
+    - codex
+    - claude
+    - system
+    type: string
+    x-enum-varnames:
+    - HarnessCodex
+    - HarnessClaude
+    - HarnessSystem
+  types.MessageType:
+    enum:
+    - request
+    - response
+    - steer
+    type: string
+    x-enum-varnames:
+    - MessageRequest
+    - MessageResponse
+    - MessageSteer
+info:
+  contact: {}
+  description: Локальный обмен поручениями и ответами. X-Session-Key указывает сессию
+    участника. Время подтверждения ответа хранится в ack_at.
+  title: Arrow API
+  version: "0.1"
+paths:
+  /api/v1/agents:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.PublicAgent'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Получить реестр агентов
+      tags:
+      - agents
+  /api/v1/agents/{agent_key}:
+    get:
+      parameters:
+      - description: Адрес агента
+        in: path
+        name: agent_key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.PublicAgent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Получить агента
+      tags:
+      - agents
+  /api/v1/messages:
+    get:
+      description: 'Без фильтров отдаёт общую ленту всех агентов: новые первыми, курсор
+        листает к более старым. С фильтрами agent_key, request_id, from или to порядок
+        от старых к новым, как раньше; фильтры можно сочетать. Просмотр не меняет
+        состояние сообщений.'
+      parameters:
+      - description: Участник сообщения
+        in: query
+        name: agent_key
+        type: string
+      - description: UUID цепочки
+        in: query
+        name: request_id
+        type: string
+      - description: Отправитель
+        in: query
+        name: from
+        type: string
+      - description: Получатель
+        in: query
+        name: to
+        type: string
+      - description: Участник переписки в обоих направлениях
+        in: query
+        name: peer
+        type: string
+      - description: Курсор
+        in: query
+        name: after
+        type: string
+      - description: Размер страницы
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MessagePage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Получить сообщения по фильтрам
+      tags:
+      - messages
+  /api/v1/private/agents:
+    post:
+      consumes:
+      - application/json
+      description: Создаёт агента для сессии, которая ещё не зарегистрирована. Повторная
+        регистрация ключа или сессии возвращает 409; изменение — PATCH /api/v1/private/agents/{agent_key}.
+        Адреса user, telegram, master-arrow, arrow-codex и arrow-claude зарезервированы.
+      parameters:
+      - description: Роль и ключ существующей сессии
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/agents.registerAgentReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Зарегистрировать сессию агента
+      tags:
+      - private
+  /api/v1/private/agents/{agent_key}:
+    patch:
+      consumes:
+      - application/json
+      description: 'Меняет переданные поля агента. harness и session_id передаются
+        вместе: так агент, включая master-arrow, переводится на другую сессию.'
+      parameters:
+      - description: Адрес агента
+        in: path
+        name: agent_key
+        required: true
+        type: string
+      - description: Изменяемые поля
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/agents.updateAgentReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Изменить агента
+      tags:
+      - private
+  /api/v1/private/agents/me:
+    get:
+      parameters:
+      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Получить текущего агента
+      tags:
+      - private
+  /api/v1/private/messages/{message_id}/ack:
+    post:
+      description: Автор request подтверждает конкретный response. Первый ACK фиксирует
+        ack_at. Повтор сохраняет исходное время.
+      parameters:
+      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: ID ответа
+        in: path
+        name: message_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Подтвердить ответ по ID сообщения response
+      tags:
+      - private
+  /api/v1/private/messages/{message_id}/close:
+    post:
+      description: 'Только владелец (owner=<TOKEN>). Ставит responded_at без response_id:
+        поручение больше не блокирует получателя. Уже отвеченное или закрытое даёт
+        409.'
+      parameters:
+      - description: owner=<TOKEN установки>
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: message_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Закрыть сообщение без ответа
+      tags:
+      - private
+  /api/v1/private/messages/{message_id}/take:
+    post:
+      description: Для request принимается старейшее ожидающее поручение. Операция
+        устанавливает received_at.
+      parameters:
+      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: message_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Принять сообщение по ID
+      tags:
+      - private
+  /api/v1/private/messages/history/{agent_key}:
+    get:
+      description: Сообщения в обоих направлениях. Чтение сохраняет отметки времени.
+      parameters:
+      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Адрес второго агента
+        in: path
+        name: agent_key
+        required: true
+        type: string
+      - description: Курсор предыдущей страницы
+        in: query
+        name: after
+        type: string
+      - default: 100
+        description: Page size
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MessagePage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Прочитать историю пары
+      tags:
+      - private
+  /api/v1/private/messages/inbox:
+    get:
+      description: Входящие выбранного агента. Получение списка сохраняет отметки
+        времени.
+      parameters:
+      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Курсор предыдущей страницы
+        in: query
+        name: after
+        type: string
+      - default: 100
+        description: Page size
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MessagePage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Прочитать свои входящие
+      tags:
+      - private
+  /api/v1/private/messages/send:
+    post:
+      consumes:
+      - application/json
+      description: Укажите to для нового сообщения или reply_to для итогового ответа.
+        parent_uid связывает новое сообщение с источником; steer до 256 символов обходит
+        очередь.
+      parameters:
+      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Адресаты, текст и необязательный срок в секундах
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/messages.sendMessageReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SendResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Отправить поручение, заметку или итоговый ответ
+      tags:
+      - private
+  /api/v1/providers/codex/threads:
+    get:
+      parameters:
+      - description: Absolute working directory (exact match)
+        in: query
+        name: cwd
+        required: true
+        type: string
+      - description: Opaque next_cursor from the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Reload the page from Codex
+        in: query
+        name: refresh
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ThreadPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Найти беседы Codex по рабочей папке
+      tags:
+      - codex
+  /api/v1/status:
+    get:
+      description: Доступность arrow-codex и arrow-claude, подключение Telegram, текущий
+        мастер и последняя ошибка фоновых задач.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Status'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Состояние установки
+      tags:
+      - status
+  /api/v1/timeouts:
+    get:
+      description: Возвращает получателей с наступившим timeout_at и пустым responded_at.
+        Для повторного обхода не передавайте after.
+      parameters:
+      - description: Курсор предыдущей страницы
+        in: query
+        name: after
+        type: string
+      - default: 100
+        description: Maximum distinct messages; all expired recipients are included
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MessagePage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Получить просрочки по адресатам
+      tags:
+      - messages
+swagger: "2.0"

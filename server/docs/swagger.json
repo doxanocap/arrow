@@ -1,0 +1,1224 @@
+{
+    "swagger": "2.0",
+    "info": {
+        "description": "Локальный обмен поручениями и ответами. X-Session-Key указывает сессию участника. Время подтверждения ответа хранится в ack_at.",
+        "title": "Arrow API",
+        "contact": {},
+        "version": "0.1"
+    },
+    "basePath": "/",
+    "paths": {
+        "/api/v1/agents": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agents"
+                ],
+                "summary": "Получить реестр агентов",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/models.PublicAgent"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/agents/{agent_key}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agents"
+                ],
+                "summary": "Получить агента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Адрес агента",
+                        "name": "agent_key",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.PublicAgent"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/messages": {
+            "get": {
+                "description": "Без фильтров отдаёт общую ленту всех агентов: новые первыми, курсор листает к более старым. С фильтрами agent_key, request_id, from или to порядок от старых к новым, как раньше; фильтры можно сочетать. Просмотр не меняет состояние сообщений.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "messages"
+                ],
+                "summary": "Получить сообщения по фильтрам",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Участник сообщения",
+                        "name": "agent_key",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "UUID цепочки",
+                        "name": "request_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Отправитель",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Получатель",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Участник переписки в обоих направлениях",
+                        "name": "peer",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Курсор",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Размер страницы",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.MessagePage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/agents": {
+            "post": {
+                "description": "Создаёт агента для сессии, которая ещё не зарегистрирована. Повторная регистрация ключа или сессии возвращает 409; изменение — PATCH /api/v1/private/agents/{agent_key}. Адреса user, telegram, master-arrow, arrow-codex и arrow-claude зарезервированы.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Зарегистрировать сессию агента",
+                "parameters": [
+                    {
+                        "description": "Роль и ключ существующей сессии",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agents.registerAgentReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/models.Agent"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/agents/me": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Получить текущего агента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Agent"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/agents/{agent_key}": {
+            "patch": {
+                "description": "Меняет переданные поля агента. harness и session_id передаются вместе: так агент, включая master-arrow, переводится на другую сессию.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Изменить агента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Адрес агента",
+                        "name": "agent_key",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Изменяемые поля",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agents.updateAgentReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Agent"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/messages/history/{agent_key}": {
+            "get": {
+                "description": "Сообщения в обоих направлениях. Чтение сохраняет отметки времени.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Прочитать историю пары",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Адрес второго агента",
+                        "name": "agent_key",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Курсор предыдущей страницы",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 200,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 100,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.MessagePage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/messages/inbox": {
+            "get": {
+                "description": "Входящие выбранного агента. Получение списка сохраняет отметки времени.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Прочитать свои входящие",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Курсор предыдущей страницы",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 200,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 100,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.MessagePage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/messages/send": {
+            "post": {
+                "description": "Укажите to для нового сообщения или reply_to для итогового ответа. parent_uid связывает новое сообщение с источником; steer до 256 символов обходит очередь.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Отправить поручение, заметку или итоговый ответ",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Адресаты, текст и необязательный срок в секундах",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/messages.sendMessageReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.SendResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/messages/{message_id}/ack": {
+            "post": {
+                "description": "Автор request подтверждает конкретный response. Первый ACK фиксирует ack_at. Повтор сохраняет исходное время.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Подтвердить ответ по ID сообщения response",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID ответа",
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/messages/{message_id}/close": {
+            "post": {
+                "description": "Только владелец (owner=\u003cTOKEN\u003e). Ставит responded_at без response_id: поручение больше не блокирует получателя. Уже отвеченное или закрытое даёт 409.",
+                "tags": [
+                    "private"
+                ],
+                "summary": "Закрыть сообщение без ответа",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "owner=\u003cTOKEN установки\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Message ID",
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/messages/{message_id}/take": {
+            "post": {
+                "description": "Для request принимается старейшее ожидающее поручение. Операция устанавливает received_at.",
+                "tags": [
+                    "private"
+                ],
+                "summary": "Принять сообщение по ID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Message ID",
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/providers/codex/threads": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "codex"
+                ],
+                "summary": "Найти беседы Codex по рабочей папке",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Absolute working directory (exact match)",
+                        "name": "cwd",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque next_cursor from the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Reload the page from Codex",
+                        "name": "refresh",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ThreadPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/status": {
+            "get": {
+                "description": "Доступность arrow-codex и arrow-claude, подключение Telegram, текущий мастер и последняя ошибка фоновых задач.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "status"
+                ],
+                "summary": "Состояние установки",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Status"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/timeouts": {
+            "get": {
+                "description": "Возвращает получателей с наступившим timeout_at и пустым responded_at. Для повторного обхода не передавайте after.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "messages"
+                ],
+                "summary": "Получить просрочки по адресатам",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Курсор предыдущей страницы",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 200,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 100,
+                        "description": "Maximum distinct messages; all expired recipients are included",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.MessagePage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "definitions": {
+        "agents.registerAgentReq": {
+            "type": "object",
+            "required": [
+                "agent_key",
+                "cwd",
+                "harness",
+                "role",
+                "session_id"
+            ],
+            "properties": {
+                "agent_key": {
+                    "type": "string",
+                    "example": "agent-1"
+                },
+                "cwd": {
+                    "type": "string",
+                    "example": "/Users/me/project"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "harness": {
+                    "enum": [
+                        "codex",
+                        "claude"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/types.Harness"
+                        }
+                    ],
+                    "example": "codex"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "session_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.updateAgentReq": {
+            "type": "object",
+            "properties": {
+                "cwd": {
+                    "$ref": "#/definitions/types.CWD"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "harness": {
+                    "type": "string",
+                    "enum": [
+                        "codex",
+                        "claude"
+                    ],
+                    "example": "claude"
+                },
+                "role": {
+                    "type": "string",
+                    "example": "review"
+                },
+                "session_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.Thread": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "updated_at": {
+                    "description": "Unix seconds",
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.ThreadPage": {
+            "type": "object",
+            "properties": {
+                "next_cursor": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "threads": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Thread"
+                    }
+                }
+            }
+        },
+        "errs.HTTPError": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "public_error": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "messages.sendMessageReq": {
+            "type": "object",
+            "properties": {
+                "parent_uid": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "reply_to": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "steer": {
+                    "type": "boolean"
+                },
+                "text": {
+                    "type": "string",
+                    "maxLength": 16384,
+                    "example": "Проверь индекс"
+                },
+                "timeout_seconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 600
+                },
+                "to": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "models.Agent": {
+            "type": "object",
+            "properties": {
+                "agent_key": {
+                    "type": "string",
+                    "example": "agent-1"
+                },
+                "cwd": {
+                    "$ref": "#/definitions/types.CWD"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "harness": {
+                    "type": "string",
+                    "enum": [
+                        "codex",
+                        "claude",
+                        "system"
+                    ]
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.BuiltinStatus": {
+            "type": "object",
+            "properties": {
+                "agent_key": {
+                    "type": "string"
+                },
+                "available": {
+                    "type": "boolean"
+                },
+                "error": {
+                    "type": "string",
+                    "x-nullable": true
+                }
+            }
+        },
+        "models.JobError": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "job": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.Message": {
+            "type": "object",
+            "properties": {
+                "ack_at": {
+                    "description": "Время явного подтверждения ответа автором запроса.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "delivery_state": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "id": {
+                    "description": "ID identifies the message sent to one recipient.",
+                    "type": "string"
+                },
+                "parent_uid": {
+                    "type": "string"
+                },
+                "received_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "request_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "responded_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "response_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "sent_at": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "example": "telegram"
+                },
+                "steer_state": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "timeout_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "to": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "type": {
+                    "enum": [
+                        "request",
+                        "response",
+                        "steer"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/types.MessageType"
+                        }
+                    ]
+                }
+            }
+        },
+        "models.MessagePage": {
+            "type": "object",
+            "properties": {
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.Message"
+                    }
+                },
+                "next_after": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.PublicAgent": {
+            "type": "object",
+            "properties": {
+                "agent_key": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.SendRecipientResult": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "parent_uid": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.SendResult": {
+            "type": "object",
+            "properties": {
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.SendRecipientResult"
+                    }
+                }
+            }
+        },
+        "models.Status": {
+            "type": "object",
+            "properties": {
+                "agents": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.BuiltinStatus"
+                    }
+                },
+                "last_error": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/models.JobError"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "master": {
+                    "type": "string"
+                },
+                "telegram": {
+                    "$ref": "#/definitions/models.TelegramStatus"
+                }
+            }
+        },
+        "models.TelegramStatus": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "types.CWD": {
+            "type": "object"
+        },
+        "types.Harness": {
+            "type": "string",
+            "enum": [
+                "codex",
+                "claude",
+                "system"
+            ],
+            "x-enum-varnames": [
+                "HarnessCodex",
+                "HarnessClaude",
+                "HarnessSystem"
+            ]
+        },
+        "types.MessageType": {
+            "type": "string",
+            "enum": [
+                "request",
+                "response",
+                "steer"
+            ],
+            "x-enum-varnames": [
+                "MessageRequest",
+                "MessageResponse",
+                "MessageSteer"
+            ]
+        }
+    }
+}

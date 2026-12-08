@@ -1,0 +1,5 @@
+.idea/
+.DS_Store
+# Local agent notes that point to private planning docs.
+CLAUDE.local.md
+AGENTS.override.md
