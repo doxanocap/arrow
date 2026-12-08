@@ -3,3 +3,11 @@
 # Local agent notes that point to private planning docs.
 CLAUDE.local.md
 AGENTS.override.md
+
+# Private working files: planning, tasks, research, design and Lavish pages.
+# They live next to the code but never reach the public repository.
+/docs/*
+!/docs/SKILL.md
+!/docs/TESTING.md
+/work/
+/.lavish/
