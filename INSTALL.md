@@ -10,7 +10,7 @@ Requirements: macOS, `curl`, and Claude Code or Codex. Nothing else: no Go, no `
 2. Run the installer as one command:
 
    ```sh
-   curl -fsSL URL/deploy/install.sh | sh
+   curl -fsSL https://github.com/doxanocap/arrow/releases/latest/download/install.sh | sh
    ```
 
    It downloads the release binary, verifies its sha256, puts `arrow` in `~/.local/bin` and runs `arrow update`, which creates `~/.arrow`, starts the local server and installs the skill.
