@@ -11,14 +11,14 @@ import (
 	"path/filepath"
 )
 
-const manageHelp = `Управление установленным Arrow:
-  arrow update [--yes]            настроить и обновить (источник файлов: ARROW_SOURCE)
-  arrow version [--json]          версия, сервер, клиенты, причина сбоя
-  arrow reset [--yes] [--all]     сброс; только для владельца
+const manageHelp = `Manage the installed Arrow:
+  arrow update [--yes]            set up and update (release files: ARROW_SOURCE)
+  arrow version [--json]          version, server, clients, reason for a failure
+  arrow reset [--yes] [--all]     reset; the owner only
   arrow engine start|stop|restart|logs|status
-  arrow engine serve              запуск сервера в этом процессе (так его запускает launchd)
+  arrow engine serve              run the server in this process (how launchd starts it)
 
-Папка состояния: ~/.arrow, ARROW_HOME переопределяет её.
+State folder: ~/.arrow; ARROW_HOME overrides it.
 `
 
 // runManage handles the commands for the installed product. It returns false
@@ -50,7 +50,7 @@ func runEngine(ctx context.Context, args []string, in io.Reader, out, diag io.Wr
 	f.SetOutput(io.Discard)
 	yes := f.Bool("yes", false, "")
 	if err := f.Parse(rest); err != nil || f.NArg() != 0 {
-		return emitFailure(diag, usageFailure("неверные аргументы; arrow engine --help"))
+		return emitFailure(diag, usageFailure("invalid arguments; see arrow engine --help"))
 	}
 	fail := func(err error) int {
 		return emitFailure(diag, &failure{Kind: "engine_failed", Message: err.Error(), code: exitFailure})
@@ -79,7 +79,7 @@ func runEngine(ctx context.Context, args []string, in io.Reader, out, diag io.Wr
 		cmd := exec.CommandContext(ctx, "tail", "-n", "50", "-F", filepath.Join(home, "logs", "engine.log"))
 		cmd.Stdout, cmd.Stderr = out, diag
 		if err := cmd.Run(); err != nil && ctx.Err() == nil {
-			return fail(errors.New("журнал недоступен: " + oneLineErr(err)))
+			return fail(errors.New("log not available: " + oneLineErr(err)))
 		}
 		return 0
 	case "start", "stop", "restart":
@@ -88,14 +88,14 @@ func runEngine(ctx context.Context, args []string, in io.Reader, out, diag io.Wr
 		}
 		return 0
 	}
-	return emitFailure(diag, usageFailure("неизвестная команда engine; arrow engine --help"))
+	return emitFailure(diag, usageFailure("unknown engine command; see arrow engine --help"))
 }
 
 func controlEngine(ctx context.Context, job launchdJob, action string, yes bool, in io.Reader, out io.Writer) error {
 	loaded, pid := job.state(ctx)
 	if (action == "stop" || action == "restart") && loaded && pid > 0 && claudeTurnRunning() && !yes {
 		if !confirmRestart(in, out) {
-			return errors.New("отменено: идёт ход claude -p; повторите позже или добавьте --yes")
+			return errors.New("cancelled: a claude -p turn is running; try later or add --yes")
 		}
 	}
 	if action == "stop" || action == "restart" {
@@ -104,22 +104,22 @@ func controlEngine(ctx context.Context, job launchdJob, action string, yes bool,
 		}
 	}
 	if action == "stop" {
-		fmt.Fprintln(out, "Сервер остановлен.")
+		fmt.Fprintln(out, "Server stopped.")
 		return nil
 	}
 	if action == "start" && loaded && pid > 0 {
-		fmt.Fprintln(out, "Сервер уже запущен.")
+		fmt.Fprintln(out, "Server is already running.")
 		return nil
 	}
 	if _, err := os.Stat(job.plist); err != nil {
-		return errors.New("задача не настроена: выполните arrow update")
+		return errors.New("the job is not set up: run arrow update")
 	}
 	if err := job.start(ctx); err != nil {
 		return err
 	}
 	if err := waitReady(ctx, readyTimeout); err != nil {
-		return fmt.Errorf("сервер не ответил: %s. Смотрите arrow engine logs", oneLineErr(err))
+		return fmt.Errorf("the server did not respond: %s. See arrow engine logs", oneLineErr(err))
 	}
-	fmt.Fprintln(out, "Сервер запущен и отвечает.")
+	fmt.Fprintln(out, "Server is running and ready.")
 	return nil
 }

@@ -88,15 +88,15 @@ func TestTake(t *testing.T) {
 		wantUpdate bool
 	}{
 		{
-			name:       "записывает первое принятие",
+			name:       "records the first take",
 			wantUpdate: true,
 		},
 		{
-			name:       "сохраняет время повторного принятия",
+			name:       "keeps the time of a repeated take",
 			receivedAt: new(time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC)),
 		},
 		{
-			name:       "возвращает 404 для отсутствующего сообщения",
+			name:       "returns 404 for a missing message",
 			lookupErr:  errs.ErrEntityNotFound,
 			wantStatus: http.StatusNotFound,
 		},

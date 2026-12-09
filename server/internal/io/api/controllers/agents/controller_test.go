@@ -95,10 +95,10 @@ func TestRegisterHTTP(t *testing.T) {
 		err    error
 		status int
 	}{
-		{"возвращает созданного агента", validBody, nil, http.StatusCreated},
-		{"отклоняет пустые данные", `{}`, nil, http.StatusBadRequest},
-		{"требует рабочую папку", `{"agent_key":"reviewer","role":"review","harness":"codex","session_id":"review-session"}`, nil, http.StatusBadRequest},
-		{"возвращает конфликт ключа", validBody, errs.ErrConflict("agent key already exists"), http.StatusConflict},
+		{"returns the created agent", validBody, nil, http.StatusCreated},
+		{"rejects empty data", `{}`, nil, http.StatusBadRequest},
+		{"requires a working folder", `{"agent_key":"reviewer","role":"review","harness":"codex","session_id":"review-session"}`, nil, http.StatusBadRequest},
+		{"returns a key conflict", validBody, errs.ErrConflict("agent key already exists"), http.StatusConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newTenv(t)
@@ -131,19 +131,19 @@ func TestPatchAgentHTTP(t *testing.T) {
 		err    error
 		status int
 	}{
-		{"меняет роль", "reviewer", `{"role":"lead"}`, nil, http.StatusOK},
-		{"переводит мастера на Claude", "master-arrow", `{"harness":"claude","session_id":"` + claudeSession + `"}`, nil, http.StatusOK},
-		{"требует harness вместе с session_id", "reviewer", `{"harness":"claude"}`, nil, http.StatusBadRequest},
-		{"проверяет UUID сессии Claude", "reviewer", `{"harness":"claude","session_id":"not-a-uuid"}`, nil, http.StatusBadRequest},
-		{"возвращает отсутствие агента", "ghost", `{"role":"lead"}`, errs.ErrNotFound(), http.StatusNotFound},
-		{"возвращает конфликт сессии", "reviewer", `{"harness":"codex","session_id":"taken"}`, errs.ErrConflict("session is registered to another agent key"), http.StatusConflict},
-		{"отклоняет пустое тело", "reviewer", `{}`, nil, http.StatusBadRequest},
-		{"переименовывает агента", "reviewer", `{"agent_key":"critic"}`, nil, http.StatusOK},
-		{"принимает прежний адрес встроенного агента", "arrow-claude", `{"agent_key":"arrow-claude","role":"lead"}`, nil, http.StatusOK},
-		{"не переименовывает зарезервированного агента", "arrow-claude", `{"agent_key":"critic"}`, nil, http.StatusBadRequest},
-		{"не отдаёт зарезервированный адрес", "reviewer", `{"agent_key":"telegram"}`, nil, http.StatusBadRequest},
-		{"проверяет формат нового адреса", "reviewer", `{"agent_key":"Bad_Key"}`, nil, http.StatusBadRequest},
-		{"возвращает конфликт адреса", "reviewer", `{"agent_key":"taken"}`, errs.ErrConflict("agent key already exists"), http.StatusConflict},
+		{"changes the role", "reviewer", `{"role":"lead"}`, nil, http.StatusOK},
+		{"moves the master to Claude", "master-arrow", `{"harness":"claude","session_id":"` + claudeSession + `"}`, nil, http.StatusOK},
+		{"requires harness together with session_id", "reviewer", `{"harness":"claude"}`, nil, http.StatusBadRequest},
+		{"validates the Claude session UUID", "reviewer", `{"harness":"claude","session_id":"not-a-uuid"}`, nil, http.StatusBadRequest},
+		{"returns a missing agent", "ghost", `{"role":"lead"}`, errs.ErrNotFound(), http.StatusNotFound},
+		{"returns a session conflict", "reviewer", `{"harness":"codex","session_id":"taken"}`, errs.ErrConflict("session is registered to another agent key"), http.StatusConflict},
+		{"rejects an empty body", "reviewer", `{}`, nil, http.StatusBadRequest},
+		{"renames an agent", "reviewer", `{"agent_key":"critic"}`, nil, http.StatusOK},
+		{"accepts the unchanged address of a built-in agent", "arrow-claude", `{"agent_key":"arrow-claude","role":"lead"}`, nil, http.StatusOK},
+		{"does not rename a reserved agent", "arrow-claude", `{"agent_key":"critic"}`, nil, http.StatusBadRequest},
+		{"does not hand out a reserved address", "reviewer", `{"agent_key":"telegram"}`, nil, http.StatusBadRequest},
+		{"validates the format of the new address", "reviewer", `{"agent_key":"Bad_Key"}`, nil, http.StatusBadRequest},
+		{"returns an address conflict", "reviewer", `{"agent_key":"taken"}`, errs.ErrConflict("agent key already exists"), http.StatusConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newTenv(t)
@@ -172,10 +172,10 @@ func TestOwnerAgentsHTTP(t *testing.T) {
 		path   string
 		status int
 	}{
-		{"владелец читает список", user, "/agents", http.StatusOK},
-		{"владелец читает агента", user, "/agents/reviewer", http.StatusOK},
-		{"сессия агента не читает список", newTenv(t).service.agent, "/agents", http.StatusForbidden},
-		{"сессия агента не читает карточку", newTenv(t).service.agent, "/agents/reviewer", http.StatusForbidden},
+		{"the owner reads the list", user, "/agents", http.StatusOK},
+		{"the owner reads an agent", user, "/agents/reviewer", http.StatusOK},
+		{"an agent session cannot read the list", newTenv(t).service.agent, "/agents", http.StatusForbidden},
+		{"an agent session cannot read a card", newTenv(t).service.agent, "/agents/reviewer", http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newTenv(t)

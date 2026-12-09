@@ -13,12 +13,12 @@ import (
 
 // PostAck godoc
 //
-//	@Summary		Подтвердить ответ по ID сообщения response
-//	@Description	Автор request подтверждает конкретный response. Первый ACK фиксирует ack_at. Повтор сохраняет исходное время.
+//	@Summary		Acknowledge a response by its message ID
+//	@Description	The author of a request acknowledges a specific response. The first ACK sets ack_at; a repeat keeps the original time.
 //	@Tags			private
-//	@Param			X-Session-Key	header	string	true	"Сессия: codex=<session_key> или claude=<UUID>"
+//	@Param			X-Session-Key	header	string	true	"Session: codex=<session_key> or claude=<UUID>"
 //	@Produce		json
-//	@Param			message_id	path	string	true	"ID ответа"
+//	@Param			message_id	path	string	true	"Response ID"
 //	@Success		204
 //	@Failure		400,404,409,500	{object}	errs.HTTPError
 //	@Router			/api/v1/private/messages/{message_id}/ack [post]

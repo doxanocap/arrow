@@ -107,7 +107,7 @@ func (w *workspace) handle(ctx context.Context, event workspaceEvent) bool {
 	switch {
 	case event.isPaste:
 		if !event.pasteOK {
-			w.notice = "Вставка слишком длинная или прервана."
+			w.notice = "The pasted text is too long or was cut off."
 			return false
 		}
 		w.insertText(event.paste)
@@ -216,11 +216,11 @@ func (w *workspace) enter(ctx context.Context) {
 			return
 		}
 		switch w.mainAction() {
-		case "принять":
+		case "take":
 			w.markMessage(ctx, "take")
-		case "ответить":
+		case "reply":
 			w.openForm('y')
-		case "подтвердить":
+		case "acknowledge":
 			w.markMessage(ctx, "ack")
 		}
 	case tabAgents:

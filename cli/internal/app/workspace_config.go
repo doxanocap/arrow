@@ -21,7 +21,7 @@ func readConfig() (map[string]string, error) {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, errors.New("config.env не найден. Выполните arrow update.")
+		return nil, errors.New("config.env not found. Run arrow update.")
 	}
 	values := map[string]string{}
 	scanner := bufio.NewScanner(bytes.NewReader(data))
@@ -46,11 +46,11 @@ func writeConfig(updates map[string]string) error {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return errors.New("config.env не найден. Выполните arrow update.")
+		return errors.New("config.env not found. Run arrow update.")
 	}
 	for key, value := range updates {
 		if strings.ContainsAny(key+value, "\r\n") {
-			return fmt.Errorf("значение %s содержит перевод строки", key)
+			return fmt.Errorf("the value of %s contains a line break", key)
 		}
 	}
 
@@ -146,7 +146,7 @@ func (w *workspace) restartFromSettings(ctx context.Context) {
 	}
 	w.refresh(ctx)
 	w.readSystem(ctx, true)
-	w.notice = "Сервер перезапущен."
+	w.notice = "Server restarted."
 }
 
 // restartServer applies config.env by restarting the launchd job. The window
@@ -159,7 +159,7 @@ func restartServer(ctx context.Context) error {
 	}
 	var out bytes.Buffer
 	if err := controlEngine(ctx, newLaunchdJob(home), "restart", true, strings.NewReader(""), &out); err != nil {
-		return errors.New("Перезапуск не удался: " + oneLine(err.Error()) + ". Повторите arrow engine restart.")
+		return errors.New("Restart failed: " + oneLine(err.Error()) + ". Repeat arrow engine restart.")
 	}
 	return nil
 }

@@ -50,7 +50,7 @@ func (w *workspace) readSystem(ctx context.Context, full bool) {
 	} else {
 		s.logs, s.logErr = nil, ""
 		if lines, err := readLogTail(filepath.Join(home, "logs", "engine.log")); err != nil {
-			s.logErr = "Журнал сервера недоступен: " + oneLine(err.Error())
+			s.logErr = "Server log not available: " + oneLine(err.Error())
 		} else {
 			s.logs = lines
 		}
@@ -168,9 +168,9 @@ func (s systemState) telegramState() string {
 		}
 		reason, _, _ := strings.Cut(line.attrs["error"], "\n")
 		if line.level == "ERROR" {
-			return "ошибка опроса " + line.stamp + ": " + oneLine(reason)
+			return "polling error " + line.stamp + ": " + oneLine(reason)
 		}
-		return "последний опрос " + line.stamp + " без ошибки"
+		return "last poll " + line.stamp + " without error"
 	}
-	return "ошибок опроса в последних записях нет"
+	return "no polling errors in the latest records"
 }

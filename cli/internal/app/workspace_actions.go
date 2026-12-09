@@ -53,28 +53,28 @@ func (w *workspace) openForm(key rune) {
 		if reservedAgentKey(agent.ID) {
 			fields = fields[1:]
 		}
-		w.form = &workspaceForm{kind: key, title: "Изменить " + agent.ID, agent: agent, fields: fields}
+		w.form = &workspaceForm{kind: key, title: "Edit " + agent.ID, agent: agent, fields: fields}
 	case 'y':
 		m, _ := w.selectedMessage()
 		if !w.canReply(m) {
-			w.notice = "Ответить можно на своё принятое поручение."
+			w.notice = "You can reply only to your own taken request."
 			return
 		}
-		w.form = &workspaceForm{kind: key, title: "Итог для " + agentLabel(messageSender(m)), replyTo: m.ID, replyText: m.Text,
-			fields: []workspaceField{{label: "Текст", multiline: true}}}
+		w.form = &workspaceForm{kind: key, title: "Result for " + agentLabel(messageSender(m)), replyTo: m.ID, replyText: m.Text,
+			fields: []workspaceField{{label: "Text", multiline: true}}}
 	default:
 		if !w.canAct() {
-			w.notice = "Писать может только владелец: окно не получило его сессию."
+			w.notice = "Only the owner can write: the window did not get the owner session."
 			return
 		}
 		peer := ""
 		if w.tab == tabAgents && len(w.agents) > 0 && !isOwnerKey(w.agentKey) {
 			peer = w.agentKey
 		}
-		w.form = &workspaceForm{kind: 'n', title: "Новое поручение", fields: []workspaceField{
-			{label: "Кому · через запятую", value: peer},
-			{label: "Срок в секундах · по желанию"},
-			{label: "Текст", multiline: true},
+		w.form = &workspaceForm{kind: 'n', title: "New request", fields: []workspaceField{
+			{label: "To · comma separated", value: peer},
+			{label: "Deadline in seconds · optional"},
+			{label: "Text", multiline: true},
 		}}
 		if peer != "" {
 			w.form.index = 2
@@ -92,12 +92,12 @@ func (w *workspace) canReply(m engine.Message) bool {
 
 func (w *workspace) markMessage(ctx context.Context, action string) {
 	message, _ := w.selectedMessage()
-	success := "Поручение принято."
+	success := "Request taken."
 	if action == "ack" {
-		success = "Получение итога подтверждено."
+		success = "Receipt of the result acknowledged."
 	}
 	if !w.isIncoming(message) || (action == "take" && !canTake(message)) || (action == "ack" && !canAck(message)) {
-		w.notice = "Для выбранной записи это действие недоступно."
+		w.notice = "This action is not available for the selected record."
 		return
 	}
 
@@ -174,7 +174,7 @@ func (w *workspace) submitForm(ctx context.Context) {
 	}
 
 	if !w.canAct() {
-		w.notice = "Сессия больше не подтверждена. Обновите реестр."
+		w.notice = "The session is no longer confirmed. Refresh the registry."
 		w.form = nil
 		return
 	}
@@ -209,21 +209,21 @@ func (form *workspaceForm) sendCommand() (command, error) {
 
 	peers := strings.Split(form.fields[0].value, ",")
 	if len(peers) > 32 {
-		return command{}, fmt.Errorf("Укажите до 32 адресатов через запятую.")
+		return command{}, fmt.Errorf("Give up to 32 recipients, comma separated.")
 	}
 	for _, peer := range peers {
 		peer = strings.TrimSpace(peer)
 		if peer == "" {
-			return command{}, fmt.Errorf("Укажите каждый адрес явно.")
+			return command{}, fmt.Errorf("Give every address explicitly.")
 		}
 		args = append(args, "--to="+peer)
 	}
 	if strings.TrimSpace(body) == "" {
-		return command{}, fmt.Errorf("Введите текст.")
+		return command{}, fmt.Errorf("Enter the text.")
 	}
 	if timeout := strings.TrimSpace(form.fields[1].value); timeout != "" {
 		if seconds, err := strconv.ParseInt(timeout, 10, 64); err != nil || seconds <= 0 {
-			return command{}, fmt.Errorf("Укажите положительное число секунд.")
+			return command{}, fmt.Errorf("Give a positive number of seconds.")
 		}
 		args = append(args, "--timeout_seconds="+timeout)
 	}
@@ -232,10 +232,10 @@ func (form *workspaceForm) sendCommand() (command, error) {
 }
 
 const (
-	labelAddress     = "Адрес"
-	labelRole        = "Роль"
-	labelDescription = "Описание"
-	labelFolder      = "Папка"
+	labelAddress     = "Address"
+	labelRole        = "Role"
+	labelDescription = "Description"
+	labelFolder      = "Folder"
 )
 
 // reservedAgentKey lists the addresses the engine never renames.
@@ -265,14 +265,14 @@ func (w *workspace) saveAgent(ctx context.Context, form *workspaceForm) {
 
 	if address, ok := form.value(labelAddress); ok && address != agent.ID {
 		if address == "" {
-			w.notice = "Укажите адрес."
+			w.notice = "Give an address."
 			return
 		}
 		request.Key, changed = &address, true
 	}
 	if role, ok := form.value(labelRole); ok {
 		if role == "" {
-			w.notice = "Укажите роль."
+			w.notice = "Give a role."
 			return
 		}
 		if role != agent.Role {
@@ -290,10 +290,10 @@ func (w *workspace) saveAgent(ctx context.Context, form *workspaceForm) {
 		switch {
 		case folder == current:
 		case folder == "":
-			w.notice = "Папку нельзя очистить: укажите другую или верните прежнюю."
+			w.notice = "The folder cannot be cleared: give another or restore the previous one."
 			return
 		case !filepath.IsAbs(folder):
-			w.notice = "Папка должна быть абсолютным путём."
+			w.notice = "The folder must be an absolute path."
 			return
 		default:
 			request.CWD, changed = &folder, true
@@ -318,12 +318,12 @@ func (w *workspace) saveAgent(ctx context.Context, form *workspaceForm) {
 		w.agentKey = name
 	}
 	w.refresh(ctx)
-	w.notice = "Сохранено · " + name
+	w.notice = "Saved · " + name
 }
 
 func workspaceMutationError(err error, action string) string {
 	if clientFailure(err, true, action).OutcomeUnknown {
-		return "Исход неизвестен. Обновите реестр или историю перед повтором."
+		return "Outcome unknown. Refresh the registry or the history before retrying."
 	}
 	return workspaceError(err)
 }
@@ -331,7 +331,7 @@ func workspaceMutationError(err error, action string) string {
 func summarizeWorkspaceSend(result engine.Result, cmd command) string {
 	var response engine.SendResult
 	if json.Unmarshal(result.Body, &response) != nil {
-		return "Исход неизвестен. Проверьте историю перед повтором."
+		return "Outcome unknown. Check the history before retrying."
 	}
 	problem := classifySend(result, cmd.send.To, cmd.send.ReplyTo != "")
 	var notices []string
@@ -347,12 +347,12 @@ func summarizeWorkspaceSend(result engine.Result, cmd command) string {
 			notices = append(notices, strings.TrimSpace(recipient+" · "+workspaceRecipientError(row.Error)))
 		}
 	}
-	summary := "Отклонено или сохранено частично."
+	summary := "Rejected or saved in part."
 	switch {
 	case problem == nil:
-		summary = "Отправлено."
+		summary = "Sent."
 	case problem.OutcomeUnknown:
-		summary = "Исход неизвестен. Проверьте историю."
+		summary = "Outcome unknown. Check the history."
 	}
 	return strings.Join(append([]string{summary}, notices...), " · ")
 }
@@ -360,13 +360,13 @@ func summarizeWorkspaceSend(result engine.Result, cmd command) string {
 func workspaceRecipientError(reason types.RecipientError) string {
 	switch reason {
 	case types.RecipientNotFound:
-		return "Получатель не найден"
+		return "Recipient not found"
 	case types.RecipientDeliveryRejected:
-		return "Отклонено"
+		return "Rejected"
 	case types.RecipientReplyNotFound:
-		return "Исходное поручение недоступно"
+		return "The original request is not available"
 	case types.RecipientReplyConflict:
-		return "Итог конфликтует с состоянием поручения"
+		return "The result conflicts with the state of the request"
 	default:
 		return string(reason)
 	}

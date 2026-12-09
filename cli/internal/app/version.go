@@ -41,7 +41,7 @@ func collectVersion(ctx context.Context) versionReport {
 
 	home, err := arrowHome()
 	if err != nil {
-		r.Problem, r.Fix = err.Error(), "задайте абсолютный ARROW_HOME"
+		r.Problem, r.Fix = err.Error(), "set ARROW_HOME to an absolute path"
 		return r
 	}
 	r.Server.Home = home
@@ -58,15 +58,15 @@ func collectVersion(ctx context.Context) versionReport {
 	}
 	switch {
 	case cfgErr != nil:
-		r.Problem, r.Fix = "Arrow не настроен: config.env не найден.", "arrow update"
+		r.Problem, r.Fix = "Arrow is not set up: config.env not found.", "arrow update"
 	case !r.Server.Running:
-		r.Problem, r.Fix = "Сервер не запущен.", "arrow engine start, а если не помогло, arrow update"
+		r.Problem, r.Fix = "The server is not running.", "arrow engine start, or arrow update if that does not help"
 	case !r.Server.Ready:
-		r.Problem, r.Fix = "Сервер запущен, но не отвечает.", "arrow engine logs"
+		r.Problem, r.Fix = "The server is running but does not respond.", "arrow engine logs"
 	default:
 		for name, c := range r.Clients {
 			if c.Skill == "stale" || c.Skill == "absent" {
-				r.Problem, r.Fix = "Скилл arrow для "+name+" устарел или не записан.", "arrow update"
+				r.Problem, r.Fix = "The arrow skill for "+name+" is outdated or missing.", "arrow update"
 				break
 			}
 		}
@@ -80,7 +80,7 @@ func runVersion(ctx context.Context, args []string, out, diag io.Writer) int {
 	f.SetOutput(io.Discard)
 	asJSON := f.Bool("json", false, "")
 	if err := f.Parse(args); err != nil || f.NArg() != 0 {
-		return emitFailure(diag, usageFailure("version принимает только --json"))
+		return emitFailure(diag, usageFailure("version accepts only --json"))
 	}
 	r := collectVersion(ctx)
 	code := 0
@@ -100,30 +100,30 @@ func runVersion(ctx context.Context, args []string, out, diag io.Writer) int {
 		}
 		fmt.Fprint(out, ")")
 	}
-	fmt.Fprintf(out, "\nБинарник: %s\n", r.Binary)
-	state := "не запущен"
+	fmt.Fprintf(out, "\nBinary:   %s\n", r.Binary)
+	state := "not running"
 	switch {
 	case r.Server.Ready:
-		state = "работает, API отвечает"
+		state = "running, API ready"
 	case r.Server.Running:
-		state = "запущен, API не отвечает"
+		state = "running, API not responding"
 	}
-	fmt.Fprintf(out, "Сервер:   %s, %s\nПапка:    %s\n", state, r.Server.Address, r.Server.Home)
+	fmt.Fprintf(out, "Server:   %s, %s\nHome:     %s\n", state, r.Server.Address, r.Server.Home)
 	for _, name := range []string{"claude", "codex"} {
 		c := r.Clients[name]
 		path := c.Path
 		if path == "" {
-			path = "не найден"
+			path = "not found"
 		}
-		fmt.Fprintf(out, "%-9s %s, скилл: %s\n", name+":", path, c.Skill)
+		fmt.Fprintf(out, "%-9s %s, skill: %s\n", name+":", path, c.Skill)
 	}
-	telegram := "выключен"
+	telegram := "off"
 	if r.Telegram {
-		telegram = "включён"
+		telegram = "on"
 	}
 	fmt.Fprintf(out, "Telegram: %s\n", telegram)
 	if r.Problem != "" {
-		fmt.Fprintf(out, "\n%s Что сделать: %s.\n", r.Problem, r.Fix)
+		fmt.Fprintf(out, "\n%s Fix: %s.\n", r.Problem, r.Fix)
 	}
 	return code
 }

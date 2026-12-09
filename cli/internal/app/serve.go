@@ -47,7 +47,7 @@ func engineConfig(values map[string]string) (engine.Config, error) {
 		}
 		d, err := time.ParseDuration(values[key])
 		if err != nil || d <= 0 {
-			problems = append(problems, fmt.Errorf("%s: укажите длительность, например 10s", key))
+			problems = append(problems, fmt.Errorf("%s: give a duration such as 10s", key))
 			return
 		}
 		*target = d
@@ -56,13 +56,13 @@ func engineConfig(values map[string]string) (engine.Config, error) {
 	cfg.Host = values["HOST"]
 	port, err := strconv.Atoi(values["PORT"])
 	if err != nil || port < 1024 || port > 65535 {
-		problems = append(problems, errors.New("PORT: число от 1024 до 65535"))
+		problems = append(problems, errors.New("PORT: a number from 1024 to 65535"))
 	}
 	cfg.Port = port
 	cfg.Token = values["TOKEN"]
 	cfg.SQLitePath = values["SQLITE_PATH"]
 	if cfg.SQLitePath == "" {
-		problems = append(problems, errors.New("SQLITE_PATH не задан"))
+		problems = append(problems, errors.New("SQLITE_PATH is not set"))
 	}
 	cfg.TemplatesPath = values["TEMPLATES_PATH"]
 	cfg.CodexBinary = values["CODEX_BINARY"]
@@ -78,7 +78,7 @@ func engineConfig(values map[string]string) (engine.Config, error) {
 	if values["TELEGRAM_OWNER_ID"] != "" {
 		id, err := strconv.ParseInt(values["TELEGRAM_OWNER_ID"], 10, 64)
 		if err != nil {
-			problems = append(problems, errors.New("TELEGRAM_OWNER_ID: число"))
+			problems = append(problems, errors.New("TELEGRAM_OWNER_ID: a number"))
 		}
 		cfg.TelegramOwnerID = id
 	}

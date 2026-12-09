@@ -73,7 +73,7 @@ func (j launchdJob) stop(ctx context.Context) error {
 	deadline := time.Now().Add(20 * time.Second)
 	for pid > 0 && processAlive(pid) {
 		if time.Now().After(deadline) {
-			return errors.New("процесс сервера не завершился")
+			return errors.New("the server process did not exit")
 		}
 		select {
 		case <-ctx.Done():
@@ -150,7 +150,7 @@ func (j launchdJob) writePlist(binary string, searchPath []string) error {
 		return err
 	}
 	if out, err := exec.Command("plutil", "-lint", tmp.Name()).CombinedOutput(); err != nil {
-		return fmt.Errorf("plist не прошёл проверку: %s", oneLine(string(out)))
+		return fmt.Errorf("plist failed validation: %s", oneLine(string(out)))
 	}
 	return os.Rename(tmp.Name(), j.plist)
 }

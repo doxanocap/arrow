@@ -182,7 +182,7 @@ func currentSession() (sessionIdentity, *failure) {
 	codex := os.Getenv("CODEX_THREAD_ID")
 	claude := os.Getenv("CLAUDE_CODE_SESSION_ID")
 	if codex != "" && claude != "" {
-		return sessionIdentity{}, usageFailure("Найдены две сессии: задайте только CODEX_THREAD_ID или CLAUDE_CODE_SESSION_ID")
+		return sessionIdentity{}, usageFailure("Two sessions found: set only CODEX_THREAD_ID or CLAUDE_CODE_SESSION_ID")
 	}
 	if claude != "" {
 		return sessionIdentity{harness: "claude", id: claude}, nil
@@ -193,13 +193,13 @@ func currentSession() (sessionIdentity, *failure) {
 func (s sessionIdentity) header() (string, *failure) {
 	sessionID := s.id
 	if sessionID == "" {
-		return "", &failure{Kind: "missing_session", Message: "Задайте CODEX_THREAD_ID или CLAUDE_CODE_SESSION_ID текущей сессии", code: exitUsage}
+		return "", &failure{Kind: "missing_session", Message: "Set CODEX_THREAD_ID or CLAUDE_CODE_SESSION_ID of the current session", code: exitUsage}
 	}
 	invalidControl := strings.IndexFunc(sessionID, func(r rune) bool {
 		return (r < 0x20 && r != '\t') || r == 0x7f
 	}) >= 0
 	if strings.TrimSpace(sessionID) != sessionID || invalidControl {
-		return "", &failure{Kind: "invalid_session", Message: "ID нельзя передать в заголовке сессии", code: exitUsage}
+		return "", &failure{Kind: "invalid_session", Message: "The ID cannot be sent in the session header", code: exitUsage}
 	}
 	return s.harness + "=" + sessionID, nil
 }
@@ -245,10 +245,10 @@ func clientFailure(err error, mutation bool, operation string) *failure {
 		switch clientError.StatusCode {
 		case http.StatusBadRequest:
 			problem.Kind = "invalid_request_or_session"
-			problem.Message = "Сервер отклонил запрос: проверьте сессию и параметры команды"
+			problem.Message = "The server rejected the request: check the session and the command parameters"
 		case http.StatusNotFound:
 			problem.Kind = "session_or_resource_not_found"
-			problem.Message = "Сессия не зарегистрирована или сообщение/собеседник не найден; проверьте регистрацию и параметры"
+			problem.Message = "The session is not registered, or the message or recipient was not found; check the registration and parameters"
 		}
 	}
 	if clientError.Kind == "config_error" || clientError.Kind == "input_error" {

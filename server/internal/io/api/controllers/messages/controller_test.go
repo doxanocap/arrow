@@ -67,10 +67,10 @@ func (env *tenv) send(body string) *httptest.ResponseRecorder {
 }
 
 func TestSendHTTP(t *testing.T) {
-	t.Run("возвращает UID сохранённого сообщения", func(t *testing.T) {
+	t.Run("returns the UID of the stored message", func(t *testing.T) {
 		env := newTenv(t)
 
-		response := env.send(`{"to":["reviewer"],"text":"Проверь результат"}`)
+		response := env.send(`{"to":["reviewer"],"text":"Check the result"}`)
 
 		if response.Code != http.StatusOK {
 			t.Fatalf("HTTP = %d: %s", response.Code, response.Body)
@@ -84,10 +84,10 @@ func TestSendHTTP(t *testing.T) {
 		}
 	})
 
-	t.Run("отклоняет отправку без адресата", func(t *testing.T) {
+	t.Run("rejects sending without a recipient", func(t *testing.T) {
 		env := newTenv(t)
 
-		response := env.send(`{"text":"Проверь результат"}`)
+		response := env.send(`{"text":"Check the result"}`)
 
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("HTTP = %d, want 400: %s", response.Code, response.Body)

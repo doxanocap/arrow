@@ -25,13 +25,13 @@ const (
 func arrowHome() (string, error) {
 	if home := os.Getenv("ARROW_HOME"); home != "" {
 		if !filepath.IsAbs(home) {
-			return "", errors.New("ARROW_HOME должен быть абсолютным путём")
+			return "", errors.New("ARROW_HOME must be an absolute path")
 		}
 		return filepath.Clean(home), nil
 	}
 	user, err := os.UserHomeDir()
 	if err != nil {
-		return "", errors.New("домашняя папка пользователя не найдена")
+		return "", errors.New("user home folder not found")
 	}
 	return filepath.Join(user, ".arrow"), nil
 }

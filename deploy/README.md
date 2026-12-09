@@ -1,3 +1,3 @@
 # deploy
 
-Скрипты выпуска Arrow. Запускаются из `make release VERSION=x.y.z` по порядку: `check.sh`, `dist.sh`, `verify.sh`, `publish.sh`, `push.sh`. Любой сбой останавливает выпуск, отправка в `origin` последняя и требует подтверждения.
+Arrow release scripts. `make release VERSION=x.y.z` runs them in order: `check.sh`, `dist.sh`, `verify.sh`, `publish.sh`, `push.sh`. Any failure stops the release; the push to `origin` is last and asks for confirmation.

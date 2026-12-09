@@ -38,35 +38,35 @@ func (h *Handlers) formatAgents(
 		}
 	}
 
-	text.WriteString("Arrow · Агенты\n\nВстроенные")
+	text.WriteString("Arrow · Agents\n\nBuilt-in")
 	for _, agent := range builtins {
-		state := "недоступен"
+		state := "unavailable"
 		if h.builtins.BuiltinErr(agent.Key()) == nil {
-			state = "доступен"
+			state = "available"
 		}
 		fmt.Fprintf(&text, "\n%s · %s", agent.Key(), state)
 		if agent.Key() == h.cfg.Master {
-			text.WriteString(" · мастер")
+			text.WriteString(" · master")
 		}
 	}
 
-	text.WriteString("\n\nРеестр")
+	text.WriteString("\n\nRegistry")
 	if len(others) == 0 {
-		text.WriteString("\nНет агентов")
+		text.WriteString("\nNo agents")
 	}
 	for _, agent := range others {
 		fmt.Fprintf(&text, "\n%s · %s", agent.Key(), agent.Role())
 	}
 
-	text.WriteString("\n\nСессии Codex")
+	text.WriteString("\n\nCodex sessions")
 	if codexUnavailable {
-		text.WriteString("\nКаталог недоступен или данные устарели")
+		text.WriteString("\nCatalog unavailable or data outdated")
 	}
 	if !codexUnavailable && len(threads) == 0 {
-		text.WriteString("\nНет сессий")
+		text.WriteString("\nNo sessions")
 	}
 	for _, thread := range threads {
-		name := "Без названия"
+		name := "Untitled"
 		if thread.Name != nil && strings.TrimSpace(*thread.Name) != "" {
 			name = *thread.Name
 		}
@@ -74,9 +74,9 @@ func (h *Handlers) formatAgents(
 	}
 
 	// Claude has no catalog: its sessions are the registered Claude agents.
-	text.WriteString("\n\nСессии Claude")
+	text.WriteString("\n\nClaude sessions")
 	if len(claude) == 0 {
-		text.WriteString("\nНет сессий")
+		text.WriteString("\nNo sessions")
 	}
 	for _, agent := range claude {
 		fmt.Fprintf(&text, "\n%s · %s", agent.Key(), lo.FromPtr(agent.Session()))

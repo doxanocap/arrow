@@ -123,7 +123,7 @@ func (h *Handlers) Message(ctx context.Context, update telegramclient.Update) er
 		}
 
 
-		// fixme костыль для steer сообщений
+		// fixme: workaround for steer messages
 		if kind == types.MessageSteer {
 			characters := []rune(text)
 			if len(characters) > types.MaxSteerLength {

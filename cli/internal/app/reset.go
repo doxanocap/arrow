@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // homeEntries are the only things Arrow created in its home; anything else a
@@ -24,7 +25,7 @@ func runReset(ctx context.Context, args []string, in io.Reader, out, diag io.Wri
 	yes := f.Bool("yes", false, "")
 	all := f.Bool("all", false, "")
 	if err := f.Parse(args); err != nil || f.NArg() != 0 {
-		return emitFailure(diag, usageFailure("reset принимает только --yes и --all"))
+		return emitFailure(diag, usageFailure("reset accepts only --yes and --all"))
 	}
 	if err := resetInstall(ctx, *yes, *all, in, out); err != nil {
 		return emitFailure(diag, &failure{Kind: "reset_failed", Message: err.Error(), code: exitFailure})
@@ -39,40 +40,41 @@ func resetInstall(ctx context.Context, yes, all bool, in io.Reader, out io.Write
 	}
 	user, err := os.UserHomeDir()
 	if err != nil {
-		return errors.New("домашняя папка пользователя не найдена")
+		return errors.New("user home folder not found")
 	}
 	if home == user || home == "/" || home == filepath.Dir(user) {
-		return errors.New("ARROW_HOME указывает на недопустимую папку")
+		return errors.New("ARROW_HOME points to an unsafe folder")
 	}
 	backup := filepath.Join(user, ".arrow-backup")
 	binary, _ := installPath()
 
-	fmt.Fprintln(out, "Будет удалено:")
-	fmt.Fprintf(out, "  - задача launchd %s\n", newLaunchdJob(home).label)
+	fmt.Fprintln(out, "Will be deleted:")
+	fmt.Fprintf(out, "  - launchd job %s\n", newLaunchdJob(home).label)
 	for _, name := range homeEntries {
 		if _, err := os.Stat(filepath.Join(home, name)); err == nil {
 			fmt.Fprintf(out, "  - %s\n", filepath.Join(home, name))
 		}
 	}
-	fmt.Fprintf(out, "Копия базы останется в %s (одна последняя).\n", backup)
+	fmt.Fprintf(out, "A database copy named arrow-reset-<date>-<time>.db will be kept in %s.\n", backup)
 	if all {
-		fmt.Fprintf(out, "С --all также: %s, %s.prev и скилл arrow в ~/.claude и ~/.codex.\n", binary, binary)
+		fmt.Fprintf(out, "With --all also: %s, %s.prev and the arrow skill in ~/.claude and ~/.codex.\n", binary, binary)
 	} else {
-		fmt.Fprintln(out, "Бинарник и скилл остаются. После сброса arrow update создаст чистую установку.")
+		fmt.Fprintln(out, "The binary and the skill stay. After the reset, arrow update makes a clean install.")
 	}
 	if !yes {
-		fmt.Fprint(out, "Введите слово reset, чтобы продолжить: ")
+		fmt.Fprint(out, "Type reset to continue: ")
 		line, _ := bufio.NewReader(in).ReadString('\n')
 		if strings.TrimSpace(line) != "reset" {
-			return errors.New("сброс отменён")
+			return errors.New("reset cancelled")
 		}
 	}
 
 	if err := newLaunchdJob(home).stop(ctx); err != nil {
-		return fmt.Errorf("не удалось остановить сервер: %w", err)
+		return fmt.Errorf("cannot stop the server: %w", err)
 	}
-	if err := backupToHome(filepath.Join(home, "data"), backup); err != nil {
-		return fmt.Errorf("копия базы не создана, сброс остановлен: %w", err)
+	copyPath, err := backupToHome(filepath.Join(home, "data"), backup, time.Now())
+	if err != nil {
+		return fmt.Errorf("database copy not created, reset stopped: %w", err)
 	}
 	for _, name := range homeEntries {
 		if err := os.RemoveAll(filepath.Join(home, name)); err != nil {
@@ -80,23 +82,28 @@ func resetInstall(ctx context.Context, yes, all bool, in io.Reader, out io.Write
 		}
 	}
 	_ = os.Remove(home) // only when empty
-	fmt.Fprintln(out, "Данные Arrow удалены.")
+	fmt.Fprintln(out, "Arrow data deleted.")
+	if copyPath != "" {
+		fmt.Fprintf(out, "Database copy: %s\n", copyPath)
+	}
 
 	if all {
 		_ = os.Remove(binary + ".prev")
 		for _, client := range removeSkills() {
-			fmt.Fprintf(out, "Скилл arrow удалён: %s.\n", client)
+			fmt.Fprintf(out, "Skill arrow removed: %s.\n", client)
 		}
 		if err := os.Remove(binary); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		fmt.Fprintf(out, "Бинарник удалён: %s.\n", binary)
+		fmt.Fprintf(out, "Binary removed: %s.\n", binary)
 	}
 	return nil
 }
 
-// backupToHome keeps one copy of the database files in dir, replacing the previous one.
-func backupToHome(dataDir, dir string) error {
+// backupToHome writes the database files to dir as arrow-reset-YYYYMMDD-HHMMSS.db
+// (with the -wal and -shm files beside it). It never replaces an existing copy
+// and returns the path of the .db file, or "" when there was no database.
+func backupToHome(dataDir, dir string, now time.Time) (string, error) {
 	found := false
 	for _, name := range dbFiles {
 		if fileExists(filepath.Join(dataDir, name)) {
@@ -104,13 +111,15 @@ func backupToHome(dataDir, dir string) error {
 		}
 	}
 	if !found {
-		return nil
+		return "", nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return "", err
 	}
-	for _, name := range dbFiles {
-		_ = os.Remove(filepath.Join(dir, name))
+	stem := "arrow-reset-" + now.Format("20060102-150405")
+	base := stem
+	for n := 1; fileExists(filepath.Join(dir, base+".db")); n++ {
+		base = fmt.Sprintf("%s-%d", stem, n)
 	}
 	for _, name := range dbFiles {
 		raw, err := os.ReadFile(filepath.Join(dataDir, name))
@@ -118,11 +127,12 @@ func backupToHome(dataDir, dir string) error {
 			continue
 		}
 		if err != nil {
-			return err
+			return "", err
 		}
-		if err := writeFileAtomic(filepath.Join(dir, name), raw, 0o600); err != nil {
-			return err
+		target := filepath.Join(dir, base+strings.TrimPrefix(name, "arrow"))
+		if err := writeFileAtomic(target, raw, 0o600); err != nil {
+			return "", err
 		}
 	}
-	return nil
+	return filepath.Join(dir, base+".db"), nil
 }

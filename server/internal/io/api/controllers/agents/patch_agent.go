@@ -23,13 +23,13 @@ type updateAgentReq struct {
 
 // PatchAgent godoc
 //
-//	@Summary		Изменить агента
-//	@Description	Меняет переданные поля агента. agent_key переименовывает агента с сохранением истории; зарезервированные адреса (user, telegram, master-arrow, arrow-codex, arrow-claude) не переименовываются и не занимаются, занятый адрес даёт 409. harness и session_id передаются вместе: так агент, включая master-arrow, переводится на другую сессию.
+//	@Summary		Change an agent
+//	@Description	Changes the given fields of an agent. agent_key renames the agent and keeps its history; reserved addresses (user, telegram, master-arrow, arrow-codex, arrow-claude) cannot be renamed or taken, and an address already in use gives 409. harness and session_id are passed together: this moves an agent, including master-arrow, to another session.
 //	@Tags			private
 //	@Accept			json
 //	@Produce		json
-//	@Param			agent_key		path		string			true	"Адрес агента"
-//	@Param			body			body		updateAgentReq	true	"Изменяемые поля"
+//	@Param			agent_key		path		string			true	"Agent address"
+//	@Param			body			body		updateAgentReq	true	"Fields to change"
 //	@Success		200				{object}	models.Agent
 //	@Failure		400,404,409,500	{object}	errs.HTTPError
 //	@Router			/api/v1/private/agents/{agent_key} [patch]

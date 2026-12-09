@@ -1,7 +1,7 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "Локальный обмен поручениями и ответами. X-Session-Key указывает сессию участника. Время подтверждения ответа хранится в ack_at.",
+        "description": "Local exchange of requests and responses. X-Session-Key identifies the sender session. The time a response is acknowledged is stored in ack_at.",
         "title": "Arrow API",
         "contact": {},
         "version": "0.1"
@@ -16,7 +16,7 @@
                 "tags": [
                     "agents"
                 ],
-                "summary": "Получить реестр агентов",
+                "summary": "Get the agent registry",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -44,11 +44,11 @@
                 "tags": [
                     "agents"
                 ],
-                "summary": "Получить агента",
+                "summary": "Get an agent",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Адрес агента",
+                        "description": "Agent address",
                         "name": "agent_key",
                         "in": "path",
                         "required": true
@@ -84,54 +84,54 @@
         },
         "/api/v1/messages": {
             "get": {
-                "description": "Без фильтров отдаёт общую ленту всех агентов: новые первыми, курсор листает к более старым. С фильтрами agent_key, request_id, from или to порядок от старых к новым, как раньше; фильтры можно сочетать. Просмотр не меняет состояние сообщений.",
+                "description": "Without filters returns the shared feed of all agents, newest first; the cursor pages toward older messages. With the filters agent_key, request_id, from or to the order is oldest first, as before; filters can be combined. Viewing does not change message state.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "messages"
                 ],
-                "summary": "Получить сообщения по фильтрам",
+                "summary": "Get messages by filters",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Участник сообщения",
+                        "description": "Participant of the message",
                         "name": "agent_key",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "UUID цепочки",
+                        "description": "Chain UUID",
                         "name": "request_id",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Отправитель",
+                        "description": "Sender",
                         "name": "from",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Получатель",
+                        "description": "Recipient",
                         "name": "to",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Участник переписки в обоих направлениях",
+                        "description": "Participant of the conversation in both directions",
                         "name": "peer",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Курсор",
+                        "description": "Cursor",
                         "name": "after",
                         "in": "query"
                     },
                     {
                         "type": "integer",
-                        "description": "Размер страницы",
+                        "description": "Page size",
                         "name": "limit",
                         "in": "query"
                     }
@@ -166,18 +166,18 @@
         },
         "/api/v1/private/agents": {
             "get": {
-                "description": "Для окна владельца: harness, description и cwd каждого агента. Ключи сессий не отдаются.",
+                "description": "For the owner window: harness, description and cwd of every agent. Session keys are not returned.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "private"
                 ],
-                "summary": "Получить полный реестр агентов",
+                "summary": "Get the full agent registry",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Окно владельца: owner=\u003cTOKEN\u003e",
+                        "description": "Owner window: owner=\u003cTOKEN\u003e",
                         "name": "X-Session-Key",
                         "in": "header",
                         "required": true
@@ -220,7 +220,7 @@
                 }
             },
             "post": {
-                "description": "Создаёт агента для сессии, которая ещё не зарегистрирована. Повторная регистрация ключа или сессии возвращает 409; изменение — PATCH /api/v1/private/agents/{agent_key}. Адреса user, telegram, master-arrow, arrow-codex и arrow-claude зарезервированы.",
+                "description": "Creates an agent for a session that is not registered yet. Registering a key or session again returns 409; to change an agent use PATCH /api/v1/private/agents/{agent_key}. The addresses user, telegram, master-arrow, arrow-codex and arrow-claude are reserved.",
                 "consumes": [
                     "application/json"
                 ],
@@ -230,10 +230,10 @@
                 "tags": [
                     "private"
                 ],
-                "summary": "Зарегистрировать сессию агента",
+                "summary": "Register an agent session",
                 "parameters": [
                     {
-                        "description": "Роль и ключ существующей сессии",
+                        "description": "Role and key of an existing session",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -284,11 +284,11 @@
                 "tags": [
                     "private"
                 ],
-                "summary": "Получить текущего агента",
+                "summary": "Get the current agent",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "description": "Session: codex=\u003csession_key\u003e or claude=\u003cUUID\u003e",
                         "name": "X-Session-Key",
                         "in": "header",
                         "required": true
@@ -324,25 +324,25 @@
         },
         "/api/v1/private/agents/{agent_key}": {
             "get": {
-                "description": "Для окна владельца: harness, description и cwd. Ключ сессии не отдаётся.",
+                "description": "For the owner window: harness, description and cwd. The session key is not returned.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "private"
                 ],
-                "summary": "Получить полные данные агента",
+                "summary": "Get the full data of an agent",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Окно владельца: owner=\u003cTOKEN\u003e",
+                        "description": "Owner window: owner=\u003cTOKEN\u003e",
                         "name": "X-Session-Key",
                         "in": "header",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Адрес агента",
+                        "description": "Agent address",
                         "name": "agent_key",
                         "in": "path",
                         "required": true
@@ -382,7 +382,7 @@
                 }
             },
             "patch": {
-                "description": "Меняет переданные поля агента. agent_key переименовывает агента с сохранением истории; зарезервированные адреса (user, telegram, master-arrow, arrow-codex, arrow-claude) не переименовываются и не занимаются, занятый адрес даёт 409. harness и session_id передаются вместе: так агент, включая master-arrow, переводится на другую сессию.",
+                "description": "Changes the given fields of an agent. agent_key renames the agent and keeps its history; reserved addresses (user, telegram, master-arrow, arrow-codex, arrow-claude) cannot be renamed or taken, and an address already in use gives 409. harness and session_id are passed together: this moves an agent, including master-arrow, to another session.",
                 "consumes": [
                     "application/json"
                 ],
@@ -392,17 +392,17 @@
                 "tags": [
                     "private"
                 ],
-                "summary": "Изменить агента",
+                "summary": "Change an agent",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Адрес агента",
+                        "description": "Agent address",
                         "name": "agent_key",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "description": "Изменяемые поля",
+                        "description": "Fields to change",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -447,32 +447,32 @@
         },
         "/api/v1/private/messages/history/{agent_key}": {
             "get": {
-                "description": "Сообщения в обоих направлениях. Чтение сохраняет отметки времени.",
+                "description": "Messages in both directions. Reading records the timestamps.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "private"
                 ],
-                "summary": "Прочитать историю пары",
+                "summary": "Read the history of a pair",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "description": "Session: codex=\u003csession_key\u003e or claude=\u003cUUID\u003e",
                         "name": "X-Session-Key",
                         "in": "header",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Адрес второго агента",
+                        "description": "Address of the other agent",
                         "name": "agent_key",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Курсор предыдущей страницы",
+                        "description": "Cursor of the previous page",
                         "name": "after",
                         "in": "query"
                     },
@@ -516,25 +516,25 @@
         },
         "/api/v1/private/messages/inbox": {
             "get": {
-                "description": "Входящие выбранного агента. Получение списка сохраняет отметки времени.",
+                "description": "Incoming messages of the calling agent. Reading the list records the timestamps.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "private"
                 ],
-                "summary": "Прочитать свои входящие",
+                "summary": "Read own inbox",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "description": "Session: codex=\u003csession_key\u003e or claude=\u003cUUID\u003e",
                         "name": "X-Session-Key",
                         "in": "header",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Курсор предыдущей страницы",
+                        "description": "Cursor of the previous page",
                         "name": "after",
                         "in": "query"
                     },
@@ -578,7 +578,7 @@
         },
         "/api/v1/private/messages/send": {
             "post": {
-                "description": "Укажите to для нового сообщения или reply_to для итогового ответа. parent_uid связывает новое сообщение с источником; steer до 256 символов обходит очередь.",
+                "description": "Give to for a new message or reply_to for a final response. parent_uid links the new message to its source; a steer of up to 256 characters bypasses the queue.",
                 "consumes": [
                     "application/json"
                 ],
@@ -588,17 +588,17 @@
                 "tags": [
                     "private"
                 ],
-                "summary": "Отправить поручение, заметку или итоговый ответ",
+                "summary": "Send a request, a note or a final response",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "description": "Session: codex=\u003csession_key\u003e or claude=\u003cUUID\u003e",
                         "name": "X-Session-Key",
                         "in": "header",
                         "required": true
                     },
                     {
-                        "description": "Адресаты, текст и необязательный срок в секундах",
+                        "description": "Recipients, text and an optional timeout in seconds",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -649,25 +649,25 @@
         },
         "/api/v1/private/messages/{message_id}/ack": {
             "post": {
-                "description": "Автор request подтверждает конкретный response. Первый ACK фиксирует ack_at. Повтор сохраняет исходное время.",
+                "description": "The author of a request acknowledges a specific response. The first ACK sets ack_at; a repeat keeps the original time.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "private"
                 ],
-                "summary": "Подтвердить ответ по ID сообщения response",
+                "summary": "Acknowledge a response by its message ID",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "description": "Session: codex=\u003csession_key\u003e or claude=\u003cUUID\u003e",
                         "name": "X-Session-Key",
                         "in": "header",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "ID ответа",
+                        "description": "Response ID",
                         "name": "message_id",
                         "in": "path",
                         "required": true
@@ -706,15 +706,15 @@
         },
         "/api/v1/private/messages/{message_id}/close": {
             "post": {
-                "description": "Только владелец (owner=\u003cTOKEN\u003e). Ставит responded_at без response_id: поручение больше не блокирует получателя. Уже отвеченное или закрытое даёт 409.",
+                "description": "Owner only (owner=\u003cTOKEN\u003e). Sets responded_at without response_id: the request no longer blocks the recipient. An already answered or closed message gives 409.",
                 "tags": [
                     "private"
                 ],
-                "summary": "Закрыть сообщение без ответа",
+                "summary": "Close a message without a response",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "owner=\u003cTOKEN установки\u003e",
+                        "description": "owner=\u003cinstall TOKEN\u003e",
                         "name": "X-Session-Key",
                         "in": "header",
                         "required": true
@@ -760,15 +760,15 @@
         },
         "/api/v1/private/messages/{message_id}/take": {
             "post": {
-                "description": "Для request принимается старейшее ожидающее поручение. Операция устанавливает received_at.",
+                "description": "For a request, the oldest waiting request is taken. The operation sets received_at.",
                 "tags": [
                     "private"
                 ],
-                "summary": "Принять сообщение по ID",
+                "summary": "Take a message by ID",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Сессия: codex=\u003csession_key\u003e или claude=\u003cUUID\u003e",
+                        "description": "Session: codex=\u003csession_key\u003e or claude=\u003cUUID\u003e",
                         "name": "X-Session-Key",
                         "in": "header",
                         "required": true
@@ -814,25 +814,25 @@
         },
         "/api/v1/providers/claude/threads": {
             "get": {
-                "description": "Сервер читает файлы сессий Claude Code. Ответ содержит id, название и время изменения, без текста бесед.",
+                "description": "The server reads Claude Code session files. The response holds id, title and modification time, without conversation text.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "claude"
                 ],
-                "summary": "Найти сессии Claude Code по рабочей папке",
+                "summary": "Find Claude Code sessions by working folder",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Абсолютный путь рабочей папки (точное совпадение)",
+                        "description": "Absolute path of the working folder (exact match)",
                         "name": "cwd",
                         "in": "query",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Курсор предыдущей страницы",
+                        "description": "Cursor of the previous page",
                         "name": "after",
                         "in": "query"
                     },
@@ -876,7 +876,7 @@
                 "tags": [
                     "codex"
                 ],
-                "summary": "Найти беседы Codex по рабочей папке",
+                "summary": "Find Codex threads by working folder",
                 "parameters": [
                     {
                         "type": "string",
@@ -922,14 +922,14 @@
         },
         "/api/v1/status": {
             "get": {
-                "description": "Доступность arrow-codex и arrow-claude, подключение Telegram, текущий мастер и последняя ошибка фоновых задач.",
+                "description": "Availability of arrow-codex and arrow-claude, the Telegram connection, the current master and the last background job error.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "status"
                 ],
-                "summary": "Состояние установки",
+                "summary": "Installation status",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -948,18 +948,18 @@
         },
         "/api/v1/timeouts": {
             "get": {
-                "description": "Возвращает получателей с наступившим timeout_at и пустым responded_at. Для повторного обхода не передавайте after.",
+                "description": "Returns recipients whose timeout_at has passed and whose responded_at is empty. Omit after to start the scan over.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "messages"
                 ],
-                "summary": "Получить просрочки по адресатам",
+                "summary": "Get overdue requests by recipient",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Курсор предыдущей страницы",
+                        "description": "Cursor of the previous page",
                         "name": "after",
                         "in": "query"
                     },
@@ -1130,7 +1130,7 @@
                 "text": {
                     "type": "string",
                     "maxLength": 16384,
-                    "example": "Проверь индекс"
+                    "example": "Check the index"
                 },
                 "timeout_seconds": {
                     "type": "integer",
@@ -1204,7 +1204,7 @@
             "type": "object",
             "properties": {
                 "ack_at": {
-                    "description": "Время явного подтверждения ответа автором запроса.",
+                    "description": "Time the author of the request explicitly acknowledged the response.",
                     "type": "string",
                     "x-nullable": true
                 },

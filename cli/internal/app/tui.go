@@ -121,29 +121,29 @@ func state(row listRecord) string {
 		if message.SteerState != nil {
 			switch *message.SteerState {
 			case "queued":
-				return "Передано в сессию"
+				return "Delivered to the session"
 			case "applied":
-				return "Применено"
+				return "Applied"
 			case "rejected":
-				return "Отклонено"
+				return "Rejected"
 			case "unknown":
-				return "Исход неизвестен"
+				return "Outcome unknown"
 			}
 		}
-		return "Ожидает доставки"
+		return "Waiting for delivery"
 	case message.AckAt != nil:
-		return "ACK получен"
+		return "ACK received"
 	case message.Type == types.MessageResponse:
 		if message.ReceivedAt != nil {
-			return "Прочитан · ожидает ACK"
+			return "Read · waiting for ACK"
 		}
-		return "Ожидает ACK"
+		return "Waiting for ACK"
 	case message.RespondedAt != nil:
-		return "Ответ сохранён"
+		return "Reply saved"
 	case message.ReceivedAt != nil:
-		return "Принято"
+		return "Taken"
 	default:
-		return "Ожидает принятия"
+		return "Waiting to be taken"
 	}
 }
 func deliveryState(message engine.Message) string {
@@ -152,25 +152,25 @@ func deliveryState(message engine.Message) string {
 	}
 	switch *message.DeliveryState {
 	case "pending":
-		return "Ожидает отправки"
+		return "Waiting to be sent"
 	case "queued":
-		return "Передано на доставку"
+		return "Handed to delivery"
 	case "unknown":
-		return "Доставка неизвестна"
+		return "Delivery unknown"
 	default:
-		return "Доставка: " + oneLine(*message.DeliveryState)
+		return "Delivery: " + oneLine(*message.DeliveryState)
 	}
 }
 func listTitle(op string) string {
 	switch op {
 	case "inbox":
-		return "Входящие"
+		return "Inbox"
 	case "history":
-		return "История"
+		return "History"
 	case "agents":
-		return "Агенты"
+		return "Agents"
 	case "timeouts":
-		return "Просрочено"
+		return "Overdue"
 	}
 	return op
 }
@@ -181,7 +181,7 @@ func rowLabel(op string, row listRecord, peerID string) string {
 	case "agents":
 		return field(row, "agent_id") + "  " + field(row, "role")
 	case "timeouts":
-		return "#" + id + "  " + to + "  срок " + field(row, "timeout_at")
+		return "#" + id + "  " + to + "  deadline " + field(row, "timeout_at")
 	default:
 		peer, direction := from, "←"
 		if op == "history" && to == peerID && from != peerID {
@@ -190,12 +190,12 @@ func rowLabel(op string, row listRecord, peerID string) string {
 		if op != "history" {
 			direction = ""
 		}
-		kind := "Запрос"
+		kind := "Request"
 		switch types.MessageType(field(row, "type")) {
 		case types.MessageResponse:
-			kind = "Ответ"
+			kind = "Reply"
 		case types.MessageSteer:
-			kind = "Уточнение"
+			kind = "Steer"
 		}
 		sentAt := row.Message.SentAt
 		if parsed, err := time.Parse(time.RFC3339Nano, sentAt); err == nil {
@@ -209,23 +209,23 @@ func detail(op string, row listRecord, peerID string) string {
 	case "agents":
 		return field(row, "agent_id") + "  " + field(row, "role") + "\n" + field(row, "cwd") + "\n" + field(row, "description")
 	case "timeouts":
-		return "#" + field(row, "id") + " → " + field(row, "to") + "\nСрок: " + field(row, "timeout_at") + "\n" + field(row, "text")
+		return "#" + field(row, "id") + " → " + field(row, "to") + "\nDeadline: " + field(row, "timeout_at") + "\n" + field(row, "text")
 	default:
 		result := "#" + field(row, "id") + "  " + field(row, "from") + " → " + field(row, "to") + "  " + state(row) + "\n" + field(row, "text")
 		if delivery := deliveryState(row.Message); delivery != "" {
-			result += "\nДоставка: " + delivery
+			result += "\nDelivery: " + delivery
 		}
 		for _, fact := range []struct {
 			label string
 			value *string
 		}{
-			{"Отправлено", &row.Message.SentAt},
-			{"Принято", row.Message.ReceivedAt},
-			{"Срок", row.Message.TimeoutAt},
-			{"Получен ответ", row.Message.RespondedAt},
-			{"ID ответа", row.Message.ResponseID},
-			{"UID источника", row.Message.ParentUID},
-			{"ID цепочки", row.Message.RequestID},
+			{"Sent", &row.Message.SentAt},
+			{"Taken", row.Message.ReceivedAt},
+			{"Deadline", row.Message.TimeoutAt},
+			{"Replied", row.Message.RespondedAt},
+			{"Reply ID", row.Message.ResponseID},
+			{"Source UID", row.Message.ParentUID},
+			{"Chain ID", row.Message.RequestID},
 			{"ACK", row.Message.AckAt},
 		} {
 			if fact.value != nil && *fact.value != "" {
@@ -234,7 +234,7 @@ func detail(op string, row listRecord, peerID string) string {
 		}
 		isIncoming := op == "inbox" || (op == "history" && field(row, "from") == peerID && field(row, "to") != peerID)
 		if isIncoming && types.MessageType(field(row, "type")) == types.MessageResponse && field(row, "ack_at") == "" {
-			result += "\n\nПодтвердить получение: arrow cli ack --message_id=" + field(row, "id")
+			result += "\n\nAcknowledge receipt: arrow cli ack --message_id=" + field(row, "id")
 		}
 		return result
 	}
@@ -323,7 +323,7 @@ func viewList(ctx context.Context, in *os.File, out io.Writer, client *engine.Cl
 				end = len(text)
 			}
 			lines = append(lines, text[detailOffset:end]...)
-			lines = append(lines, "Esc назад   ↑↓ прокрутка   q выход")
+			lines = append(lines, "Esc back   ↑↓ scroll   q quit")
 		} else {
 			per := 1
 			if width < 80 {
@@ -345,9 +345,9 @@ func viewList(ctx context.Context, in *os.File, out io.Writer, client *engine.Cl
 			}
 			if len(page.Records) == 0 {
 				if cmd.name == "inbox" {
-					lines = append(lines, "Входящих сообщений нет")
+					lines = append(lines, "No incoming messages")
 				} else {
-					lines = append(lines, "Нет записей")
+					lines = append(lines, "No records")
 				}
 			}
 			for i := offset; i < len(page.Records) && i < offset+available; i++ {
@@ -373,9 +373,9 @@ func viewList(ctx context.Context, in *os.File, out io.Writer, client *engine.Cl
 				}
 				lines = append(lines, parts...)
 			}
-			footer := "↑↓ выбор   Enter весь текст   q выход"
+			footer := "↑↓ select   Enter full text   q quit"
 			if page.Next != "" {
-				footer += "   n следующая страница"
+				footer += "   n next page"
 			}
 			lines = append(lines, footer)
 			if notice != "" {
@@ -401,9 +401,9 @@ func viewList(ctx context.Context, in *os.File, out io.Writer, client *engine.Cl
 				next.page.After = page.Next
 				res, e := execute(ctx, client, next)
 				if e != nil {
-					notice = "Не удалось загрузить страницу"
+					notice = "Cannot load the page"
 				} else if p, e := decodeList(cmd.name, res.Body); e != nil {
-					notice = "Некорректная страница"
+					notice = "Invalid page"
 				} else {
 					page = p
 					cmd = next

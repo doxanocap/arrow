@@ -6,10 +6,10 @@ APP_PKG := github.com/doxanocap/arrow/cli/internal/app
 .PHONY: help build test dist release
 help:
 	@printf '%s\n' \
-	  'make build                  Бинарник для разработки: bin/arrow' \
-	  'make test                   Тесты сервера и клиента' \
-	  'make dist VERSION=x.y.z     Архивы darwin arm64 и amd64, checksums.txt, latest, install.sh в dist/' \
-	  'make release VERSION=x.y.z  Полный выпуск с git push. Только владелец.'
+	  'make build                  Development binary: bin/arrow' \
+	  'make test                   Server and client tests' \
+	  'make dist VERSION=x.y.z     Archives for darwin arm64 and amd64, checksums.txt, latest, install.sh in dist/' \
+	  'make release VERSION=x.y.z  Full release with git push. Owner only.'
 
 build:
 	cp docs/SKILL.md cli/internal/app/skill/SKILL.md
@@ -22,11 +22,11 @@ test:
 	$(MAKE) -C cli test
 
 dist:
-	@test -n "$(VERSION)" || { echo 'make dist: укажите VERSION=x.y.z' >&2; exit 2; }
+	@test -n "$(VERSION)" || { echo 'make dist: set VERSION=x.y.z' >&2; exit 2; }
 	/bin/sh deploy/dist.sh "$(VERSION)"
 
 release:
-	@test -n "$(VERSION)" || { echo 'make release: укажите VERSION=x.y.z' >&2; exit 2; }
+	@test -n "$(VERSION)" || { echo 'make release: set VERSION=x.y.z' >&2; exit 2; }
 	/bin/sh deploy/check.sh "$(VERSION)"
 	/bin/sh deploy/dist.sh "$(VERSION)"
 	/bin/sh deploy/verify.sh "$(VERSION)"

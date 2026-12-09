@@ -18,10 +18,10 @@ import (
 const responseBodyLimit = 1 << 20
 
 var (
-	ErrToken        = errors.New("токен не похож на токен BotFather")
-	ErrUnauthorized = errors.New("Telegram не принял токен")
-	ErrConflict     = errors.New("бота уже читает другой процесс или вебхук")
-	ErrUnavailable  = errors.New("Telegram недоступен")
+	ErrToken        = errors.New("the token does not look like a BotFather token")
+	ErrUnauthorized = errors.New("Telegram did not accept the token")
+	ErrConflict     = errors.New("another process or a webhook already reads this bot")
+	ErrUnavailable  = errors.New("Telegram is not available")
 
 	tokenFormat = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
 )

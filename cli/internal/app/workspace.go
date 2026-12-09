@@ -25,7 +25,7 @@ const (
 	tabSettings
 )
 
-var tabTitles = []string{"Главная", "Поручения", "Агенты", "Настройки"}
+var tabTitles = []string{"Home", "Requests", "Agents", "Settings"}
 
 // settingsSection is one entry of the Settings list.
 type settingsSection int
@@ -38,7 +38,7 @@ const (
 	sectionHelp
 )
 
-var settingsTitles = []string{"Сервер", "Telegram", "Журнал", "Просроченные", "Справка"}
+var settingsTitles = []string{"Server", "Telegram", "Log", "Overdue", "Help"}
 
 // ownerHarness marks the installation owner, who acts from the window as user.
 const ownerHarness = "owner"
@@ -147,7 +147,7 @@ func runWorkspace(ctx context.Context, in *os.File, out io.Writer) error {
 		terminalCommand(in, strings.TrimSpace(string(previous)))
 		fmt.Fprint(out, "\x1b[?2004l\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l")
 	}()
-	fmt.Fprint(out, "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b[?2004hЗагрузка Arrow…")
+	fmt.Fprint(out, "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b[?2004hLoading Arrow…")
 	w.refresh(ctx)
 	// The first run checks the installation and offers Telegram once per launch
 	// until a bot is connected.
@@ -210,7 +210,7 @@ func (w *workspace) openTab(ctx context.Context, next workspaceTab) {
 // switchTab moves left or right along the tab bar, wrapping at the ends.
 func (w *workspace) switchTab(ctx context.Context, delta int) {
 	if w.telegram.busy() {
-		w.notice = "Сначала завершите или отмените подключение Telegram."
+		w.notice = "Finish or cancel the Telegram setup first."
 		return
 	}
 	count := len(tabTitles)
@@ -311,7 +311,7 @@ func (w *workspace) readIdentity(ctx context.Context) {
 	w.self = engine.Agent{}
 	if w.session.id == "" {
 		if w.identityHint == "" {
-			w.identityHint = "Сессия не задана: доступен только просмотр."
+			w.identityHint = "No session set: view only."
 		}
 		return
 	}
@@ -324,9 +324,9 @@ func (w *workspace) readIdentity(ctx context.Context) {
 		w.self = engine.Agent{}
 		var apiError *engine.Error
 		if w.session.harness == ownerHarness {
-			w.identityHint = "Сервер пока не принимает действия владельца: доступен просмотр."
+			w.identityHint = "The server does not accept owner actions yet: view only."
 		} else if errors.As(err, &apiError) && apiError.StatusCode == 404 {
-			w.identityHint = "Сессия не зарегистрирована: доступен только просмотр."
+			w.identityHint = "The session is not registered: view only."
 		} else {
 			w.identityHint = workspaceError(err)
 		}
@@ -369,7 +369,7 @@ func readWorkspacePages(ctx context.Context, load func(context.Context, engine.P
 			return rows, nil
 		}
 		if seen[part.Next] {
-			return nil, errors.New("Сервер повторил курсор. Обновите список.")
+			return nil, errors.New("The server repeated the cursor. Refresh the list.")
 		}
 		seen[part.Next] = true
 		page.After = part.Next
@@ -432,7 +432,7 @@ func (w *workspace) selectedMessage() (engine.Message, bool) {
 // openRequest shows a message inside its request on the Requests tab.
 func (w *workspace) openRequest(ctx context.Context, m engine.Message) {
 	if m.RequestID == nil || *m.RequestID == "" {
-		w.notice = "Это записка вне поручения: её текст виден в почте агента."
+		w.notice = "This is a steer outside a request: its text is in the agent mailbox."
 		return
 	}
 	w.openTab(ctx, tabRequests)
@@ -461,11 +461,11 @@ func workspaceError(err error) string {
 	if errors.As(err, &apiError) {
 		switch apiError.StatusCode {
 		case 403:
-			return "Сервер не разрешил это действие."
+			return "The server did not allow this action."
 		case 404:
-			return "Сессия, участник или сообщение не найдены."
+			return "The session, participant or message was not found."
 		case 409:
-			return "Действие конфликтует с текущим состоянием. Обновите данные."
+			return "The action conflicts with the current state. Refresh the data."
 		}
 	}
 	return oneLine(err.Error())

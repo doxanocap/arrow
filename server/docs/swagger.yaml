@@ -90,7 +90,7 @@ definitions:
       steer:
         type: boolean
       text:
-        example: Проверь индекс
+        example: Check the index
         maxLength: 16384
         type: string
       timeout_seconds:
@@ -142,7 +142,7 @@ definitions:
   models.Message:
     properties:
       ack_at:
-        description: Время явного подтверждения ответа автором запроса.
+        description: Time the author of the request explicitly acknowledged the response.
         type: string
         x-nullable: true
       delivery_state:
@@ -271,8 +271,8 @@ definitions:
     - MessageSteer
 info:
   contact: {}
-  description: Локальный обмен поручениями и ответами. X-Session-Key указывает сессию
-    участника. Время подтверждения ответа хранится в ack_at.
+  description: Local exchange of requests and responses. X-Session-Key identifies
+    the sender session. The time a response is acknowledged is stored in ack_at.
   title: Arrow API
   version: "0.1"
 paths:
@@ -291,13 +291,13 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Получить реестр агентов
+      summary: Get the agent registry
       tags:
       - agents
   /api/v1/agents/{agent_key}:
     get:
       parameters:
-      - description: Адрес агента
+      - description: Agent address
         in: path
         name: agent_key
         required: true
@@ -321,41 +321,41 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Получить агента
+      summary: Get an agent
       tags:
       - agents
   /api/v1/messages:
     get:
-      description: 'Без фильтров отдаёт общую ленту всех агентов: новые первыми, курсор
-        листает к более старым. С фильтрами agent_key, request_id, from или to порядок
-        от старых к новым, как раньше; фильтры можно сочетать. Просмотр не меняет
-        состояние сообщений.'
+      description: Without filters returns the shared feed of all agents, newest first;
+        the cursor pages toward older messages. With the filters agent_key, request_id,
+        from or to the order is oldest first, as before; filters can be combined.
+        Viewing does not change message state.
       parameters:
-      - description: Участник сообщения
+      - description: Participant of the message
         in: query
         name: agent_key
         type: string
-      - description: UUID цепочки
+      - description: Chain UUID
         in: query
         name: request_id
         type: string
-      - description: Отправитель
+      - description: Sender
         in: query
         name: from
         type: string
-      - description: Получатель
+      - description: Recipient
         in: query
         name: to
         type: string
-      - description: Участник переписки в обоих направлениях
+      - description: Participant of the conversation in both directions
         in: query
         name: peer
         type: string
-      - description: Курсор
+      - description: Cursor
         in: query
         name: after
         type: string
-      - description: Размер страницы
+      - description: Page size
         in: query
         name: limit
         type: integer
@@ -378,15 +378,15 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Получить сообщения по фильтрам
+      summary: Get messages by filters
       tags:
       - messages
   /api/v1/private/agents:
     get:
-      description: 'Для окна владельца: harness, description и cwd каждого агента.
-        Ключи сессий не отдаются.'
+      description: 'For the owner window: harness, description and cwd of every agent.
+        Session keys are not returned.'
       parameters:
-      - description: 'Окно владельца: owner=<TOKEN>'
+      - description: 'Owner window: owner=<TOKEN>'
         in: header
         name: X-Session-Key
         required: true
@@ -416,17 +416,18 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Получить полный реестр агентов
+      summary: Get the full agent registry
       tags:
       - private
     post:
       consumes:
       - application/json
-      description: Создаёт агента для сессии, которая ещё не зарегистрирована. Повторная
-        регистрация ключа или сессии возвращает 409; изменение — PATCH /api/v1/private/agents/{agent_key}.
-        Адреса user, telegram, master-arrow, arrow-codex и arrow-claude зарезервированы.
+      description: Creates an agent for a session that is not registered yet. Registering
+        a key or session again returns 409; to change an agent use PATCH /api/v1/private/agents/{agent_key}.
+        The addresses user, telegram, master-arrow, arrow-codex and arrow-claude are
+        reserved.
       parameters:
-      - description: Роль и ключ существующей сессии
+      - description: Role and key of an existing session
         in: body
         name: body
         required: true
@@ -455,20 +456,20 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Зарегистрировать сессию агента
+      summary: Register an agent session
       tags:
       - private
   /api/v1/private/agents/{agent_key}:
     get:
-      description: 'Для окна владельца: harness, description и cwd. Ключ сессии не
-        отдаётся.'
+      description: 'For the owner window: harness, description and cwd. The session
+        key is not returned.'
       parameters:
-      - description: 'Окно владельца: owner=<TOKEN>'
+      - description: 'Owner window: owner=<TOKEN>'
         in: header
         name: X-Session-Key
         required: true
         type: string
-      - description: Адрес агента
+      - description: Agent address
         in: path
         name: agent_key
         required: true
@@ -496,24 +497,24 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Получить полные данные агента
+      summary: Get the full data of an agent
       tags:
       - private
     patch:
       consumes:
       - application/json
-      description: 'Меняет переданные поля агента. agent_key переименовывает агента
-        с сохранением истории; зарезервированные адреса (user, telegram, master-arrow,
-        arrow-codex, arrow-claude) не переименовываются и не занимаются, занятый адрес
-        даёт 409. harness и session_id передаются вместе: так агент, включая master-arrow,
-        переводится на другую сессию.'
+      description: 'Changes the given fields of an agent. agent_key renames the agent
+        and keeps its history; reserved addresses (user, telegram, master-arrow, arrow-codex,
+        arrow-claude) cannot be renamed or taken, and an address already in use gives
+        409. harness and session_id are passed together: this moves an agent, including
+        master-arrow, to another session.'
       parameters:
-      - description: Адрес агента
+      - description: Agent address
         in: path
         name: agent_key
         required: true
         type: string
-      - description: Изменяемые поля
+      - description: Fields to change
         in: body
         name: body
         required: true
@@ -542,13 +543,13 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Изменить агента
+      summary: Change an agent
       tags:
       - private
   /api/v1/private/agents/me:
     get:
       parameters:
-      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
         in: header
         name: X-Session-Key
         required: true
@@ -572,20 +573,20 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Получить текущего агента
+      summary: Get the current agent
       tags:
       - private
   /api/v1/private/messages/{message_id}/ack:
     post:
-      description: Автор request подтверждает конкретный response. Первый ACK фиксирует
-        ack_at. Повтор сохраняет исходное время.
+      description: The author of a request acknowledges a specific response. The first
+        ACK sets ack_at; a repeat keeps the original time.
       parameters:
-      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
         in: header
         name: X-Session-Key
         required: true
         type: string
-      - description: ID ответа
+      - description: Response ID
         in: path
         name: message_id
         required: true
@@ -611,16 +612,16 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Подтвердить ответ по ID сообщения response
+      summary: Acknowledge a response by its message ID
       tags:
       - private
   /api/v1/private/messages/{message_id}/close:
     post:
-      description: 'Только владелец (owner=<TOKEN>). Ставит responded_at без response_id:
-        поручение больше не блокирует получателя. Уже отвеченное или закрытое даёт
-        409.'
+      description: 'Owner only (owner=<TOKEN>). Sets responded_at without response_id:
+        the request no longer blocks the recipient. An already answered or closed
+        message gives 409.'
       parameters:
-      - description: owner=<TOKEN установки>
+      - description: owner=<install TOKEN>
         in: header
         name: X-Session-Key
         required: true
@@ -649,15 +650,15 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Закрыть сообщение без ответа
+      summary: Close a message without a response
       tags:
       - private
   /api/v1/private/messages/{message_id}/take:
     post:
-      description: Для request принимается старейшее ожидающее поручение. Операция
-        устанавливает received_at.
+      description: For a request, the oldest waiting request is taken. The operation
+        sets received_at.
       parameters:
-      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
         in: header
         name: X-Session-Key
         required: true
@@ -686,24 +687,24 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Принять сообщение по ID
+      summary: Take a message by ID
       tags:
       - private
   /api/v1/private/messages/history/{agent_key}:
     get:
-      description: Сообщения в обоих направлениях. Чтение сохраняет отметки времени.
+      description: Messages in both directions. Reading records the timestamps.
       parameters:
-      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
         in: header
         name: X-Session-Key
         required: true
         type: string
-      - description: Адрес второго агента
+      - description: Address of the other agent
         in: path
         name: agent_key
         required: true
         type: string
-      - description: Курсор предыдущей страницы
+      - description: Cursor of the previous page
         in: query
         name: after
         type: string
@@ -733,20 +734,20 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Прочитать историю пары
+      summary: Read the history of a pair
       tags:
       - private
   /api/v1/private/messages/inbox:
     get:
-      description: Входящие выбранного агента. Получение списка сохраняет отметки
-        времени.
+      description: Incoming messages of the calling agent. Reading the list records
+        the timestamps.
       parameters:
-      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
         in: header
         name: X-Session-Key
         required: true
         type: string
-      - description: Курсор предыдущей страницы
+      - description: Cursor of the previous page
         in: query
         name: after
         type: string
@@ -776,23 +777,23 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Прочитать свои входящие
+      summary: Read own inbox
       tags:
       - private
   /api/v1/private/messages/send:
     post:
       consumes:
       - application/json
-      description: Укажите to для нового сообщения или reply_to для итогового ответа.
-        parent_uid связывает новое сообщение с источником; steer до 256 символов обходит
-        очередь.
+      description: Give to for a new message or reply_to for a final response. parent_uid
+        links the new message to its source; a steer of up to 256 characters bypasses
+        the queue.
       parameters:
-      - description: 'Сессия: codex=<session_key> или claude=<UUID>'
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
         in: header
         name: X-Session-Key
         required: true
         type: string
-      - description: Адресаты, текст и необязательный срок в секундах
+      - description: Recipients, text and an optional timeout in seconds
         in: body
         name: body
         required: true
@@ -825,20 +826,20 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Отправить поручение, заметку или итоговый ответ
+      summary: Send a request, a note or a final response
       tags:
       - private
   /api/v1/providers/claude/threads:
     get:
-      description: Сервер читает файлы сессий Claude Code. Ответ содержит id, название
-        и время изменения, без текста бесед.
+      description: The server reads Claude Code session files. The response holds
+        id, title and modification time, without conversation text.
       parameters:
-      - description: Абсолютный путь рабочей папки (точное совпадение)
+      - description: Absolute path of the working folder (exact match)
         in: query
         name: cwd
         required: true
         type: string
-      - description: Курсор предыдущей страницы
+      - description: Cursor of the previous page
         in: query
         name: after
         type: string
@@ -864,7 +865,7 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Найти сессии Claude Code по рабочей папке
+      summary: Find Claude Code sessions by working folder
       tags:
       - claude
   /api/v1/providers/codex/threads:
@@ -898,13 +899,13 @@ paths:
           description: Service Unavailable
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Найти беседы Codex по рабочей папке
+      summary: Find Codex threads by working folder
       tags:
       - codex
   /api/v1/status:
     get:
-      description: Доступность arrow-codex и arrow-claude, подключение Telegram, текущий
-        мастер и последняя ошибка фоновых задач.
+      description: Availability of arrow-codex and arrow-claude, the Telegram connection,
+        the current master and the last background job error.
       produces:
       - application/json
       responses:
@@ -916,15 +917,15 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Состояние установки
+      summary: Installation status
       tags:
       - status
   /api/v1/timeouts:
     get:
-      description: Возвращает получателей с наступившим timeout_at и пустым responded_at.
-        Для повторного обхода не передавайте after.
+      description: Returns recipients whose timeout_at has passed and whose responded_at
+        is empty. Omit after to start the scan over.
       parameters:
-      - description: Курсор предыдущей страницы
+      - description: Cursor of the previous page
         in: query
         name: after
         type: string
@@ -950,7 +951,7 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/errs.HTTPError'
-      summary: Получить просрочки по адресатам
+      summary: Get overdue requests by recipient
       tags:
       - messages
 swagger: "2.0"

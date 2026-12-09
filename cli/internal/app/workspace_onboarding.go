@@ -22,9 +22,9 @@ type onboardingCheck struct {
 func (w *workspace) startOnboarding() { w.onboard = &onboarding{} }
 
 func (w *workspace) onboardingChecks() []onboardingCheck {
-	server := onboardingCheck{label: "Сервер", ok: w.directoryError == "", detail: "работает · " + localConnection()}
+	server := onboardingCheck{label: "Server", ok: w.directoryError == "", detail: "running · " + localConnection()}
 	if !server.ok {
-		server.detail = "недоступен: " + w.directoryError + ". Окно покажет данные, когда он поднимется."
+		server.detail = "unavailable: " + w.directoryError + ". The window shows data once it is up."
 	}
 	return []onboardingCheck{
 		server,
@@ -36,10 +36,10 @@ func (w *workspace) onboardingChecks() []onboardingCheck {
 
 // skillCheck looks for the arrow skill in each agent client present on this Mac.
 func skillCheck() onboardingCheck {
-	check := onboardingCheck{label: "Скилл arrow"}
+	check := onboardingCheck{label: "Skill arrow"}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		check.detail = "домашняя папка недоступна"
+		check.detail = "home folder not available"
 		return check
 	}
 	var found, missing []string
@@ -55,11 +55,11 @@ func skillCheck() onboardingCheck {
 	}
 	switch {
 	case len(found) > 0 && len(missing) == 0:
-		check.ok, check.detail = true, "установлен в "+strings.Join(found, " и ")
+		check.ok, check.detail = true, "installed in "+strings.Join(found, " and ")
 	case len(found) > 0:
-		check.ok, check.detail = true, "установлен в "+strings.Join(found, " и ")+"; нет в "+strings.Join(missing, " и ")+" · arrow update"
+		check.ok, check.detail = true, "installed in "+strings.Join(found, " and ")+"; missing in "+strings.Join(missing, " and ")+" · arrow update"
 	default:
-		check.detail = "не найден · выполните arrow update"
+		check.detail = "not found · run arrow update"
 	}
 	return check
 }
@@ -67,12 +67,12 @@ func skillCheck() onboardingCheck {
 func builtinCheck(w *workspace, name, key string) onboardingCheck {
 	check := onboardingCheck{label: name}
 	switch state := builtinState(w.status, key); {
-	case state == "доступен":
-		check.ok, check.detail = true, key+" готов к поручениям"
+	case state == "available":
+		check.ok, check.detail = true, key+" is ready for requests"
 	case state == "":
-		check.detail = "сервер не сообщил о " + key
+		check.detail = "the server did not report " + key
 	default:
-		check.detail = key + " " + state + ". Arrow работает и без него."
+		check.detail = key + " " + state + ". Arrow works without it."
 	}
 	return check
 }
@@ -95,7 +95,7 @@ func (w *workspace) onboardingLater(ctx context.Context) {
 
 func (v workspaceView) onboardingBody(w *workspace) (workspaceBody, []workspaceHint) {
 	col := newColumn(nil)
-	col.add(v.paint(inkAccent, "Arrow · первый запуск"), "")
+	col.add(v.paint(inkAccent, "Arrow · first start"), "")
 
 	checks := w.onboardingChecks()
 	step := w.onboard.step
@@ -122,9 +122,9 @@ func (v workspaceView) onboardingBody(w *workspace) (workspaceBody, []workspaceH
 	}
 
 	if step < len(checks) {
-		return workspaceBody{left: col}, []workspaceHint{{key: "Enter", label: "дальше", main: true}, {key: "Esc", label: "пропустить"}}
+		return workspaceBody{left: col}, []workspaceHint{{key: "Enter", label: "next", main: true}, {key: "Esc", label: "skip"}}
 	}
-	col.add("", v.paint(inkTitle, "Подключить Telegram?"))
-	col.add(v.paintAll(inkMuted, flowText("Мастеру можно будет писать с телефона. Без него Arrow тоже работает, подключить можно позже в Настройках.", v.width))...)
-	return workspaceBody{left: col}, []workspaceHint{{key: "Enter", label: "подключить", main: true}, {key: "Esc", label: "позже"}}
+	col.add("", v.paint(inkTitle, "Connect Telegram?"))
+	col.add(v.paintAll(inkMuted, flowText("You can write to the master from your phone. Arrow works without it too; you can connect it later in Settings.", v.width))...)
+	return workspaceBody{left: col}, []workspaceHint{{key: "Enter", label: "connect", main: true}, {key: "Esc", label: "later"}}
 }

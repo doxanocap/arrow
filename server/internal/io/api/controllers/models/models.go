@@ -66,7 +66,7 @@ type Message struct {
 	ReceivedAt  *time.Time        `json:"received_at" extensions:"x-nullable"`
 	TimeoutAt   *time.Time        `json:"timeout_at" extensions:"x-nullable"`
 	RespondedAt *time.Time        `json:"responded_at" extensions:"x-nullable"`
-	// Время явного подтверждения ответа автором запроса.
+	// Time the author of the request explicitly acknowledged the response.
 	AckAt         *time.Time `json:"ack_at" extensions:"x-nullable"`
 	ResponseID    *uuid.UUID `json:"response_id" extensions:"x-nullable"`
 	ParentUID     *uuid.UUID `json:"parent_uid,omitempty"`

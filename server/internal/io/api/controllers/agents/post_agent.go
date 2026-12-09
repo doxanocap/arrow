@@ -26,12 +26,12 @@ type registerAgentReq struct {
 
 // PostAgent godoc
 //
-//	@Summary		Зарегистрировать сессию агента
-//	@Description	Создаёт агента для сессии, которая ещё не зарегистрирована. Повторная регистрация ключа или сессии возвращает 409; изменение — PATCH /api/v1/private/agents/{agent_key}. Адреса user, telegram, master-arrow, arrow-codex и arrow-claude зарезервированы.
+//	@Summary		Register an agent session
+//	@Description	Creates an agent for a session that is not registered yet. Registering a key or session again returns 409; to change an agent use PATCH /api/v1/private/agents/{agent_key}. The addresses user, telegram, master-arrow, arrow-codex and arrow-claude are reserved.
 //	@Tags			private
 //	@Accept			json
 //	@Produce		json
-//	@Param			body			body		registerAgentReq	true	"Роль и ключ существующей сессии"
+//	@Param			body			body		registerAgentReq	true	"Role and key of an existing session"
 //	@Success		201				{object}	models.Agent
 //	@Failure		400,409,413,500	{object}	errs.HTTPError
 //	@Router			/api/v1/private/agents [post]

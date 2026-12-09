@@ -35,25 +35,25 @@ type updateSource struct {
 
 func newUpdateSource(raw string) (*updateSource, error) {
 	if raw == "" {
-		return nil, errors.New("ARROW_SOURCE не задан: укажите папку или адрес с файлами выпуска")
+		return nil, errors.New("ARROW_SOURCE is not set: give a folder or URL with the release files")
 	}
 	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
 		u, err := url.Parse(raw)
 		if err != nil || u.Host == "" {
-			return nil, errors.New("ARROW_SOURCE содержит неверный адрес")
+			return nil, errors.New("ARROW_SOURCE holds an invalid URL")
 		}
 		return &updateSource{base: strings.TrimRight(raw, "/"), remote: true, client: &http.Client{Timeout: 5 * time.Minute}}, nil
 	}
 	abs, err := filepath.Abs(raw)
 	if err != nil {
-		return nil, errors.New("ARROW_SOURCE содержит неверный путь")
+		return nil, errors.New("ARROW_SOURCE holds an invalid path")
 	}
 	return &updateSource{base: abs}, nil
 }
 
 func (s *updateSource) open(ctx context.Context, name string) (io.ReadCloser, error) {
 	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
-		return nil, errors.New("недопустимое имя файла выпуска")
+		return nil, errors.New("invalid release file name")
 	}
 	if !s.remote {
 		return os.Open(filepath.Join(s.base, name))
@@ -64,11 +64,11 @@ func (s *updateSource) open(ctx context.Context, name string) (io.ReadCloser, er
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("источник недоступен: %w", err)
+		return nil, fmt.Errorf("source not reachable: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("источник вернул %d для %s", resp.StatusCode, name)
+		return nil, fmt.Errorf("source returned %d for %s", resp.StatusCode, name)
 	}
 	return resp.Body, nil
 }
@@ -91,7 +91,7 @@ func (s *updateSource) latest(ctx context.Context) (string, error) {
 	}
 	version := strings.TrimSpace(text)
 	if !versionPattern.MatchString(version) {
-		return "", errors.New("файл latest содержит неверную версию")
+		return "", errors.New("the latest file holds an invalid version")
 	}
 	return version, nil
 }
@@ -111,7 +111,7 @@ func (s *updateSource) fetchBinary(ctx context.Context, version, dir string) (st
 	}
 	want := checksumFor(sums, name)
 	if want == "" {
-		return "", fmt.Errorf("в checksums.txt нет записи для %s", name)
+		return "", fmt.Errorf("checksums.txt has no entry for %s", name)
 	}
 	archive, err := os.CreateTemp(dir, ".arrow-archive-*")
 	if err != nil {
@@ -130,10 +130,10 @@ func (s *updateSource) fetchBinary(ctx context.Context, version, dir string) (st
 		return "", err
 	}
 	if n > maxArtifactBytes {
-		return "", errors.New("архив больше допустимого размера")
+		return "", errors.New("the archive is larger than allowed")
 	}
 	if got := hex.EncodeToString(hash.Sum(nil)); got != want {
-		return "", errors.New("контрольная сумма архива не совпала, обновление остановлено")
+		return "", errors.New("archive checksum does not match; update stopped")
 	}
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
 		return "", err
@@ -155,17 +155,17 @@ func checksumFor(text, name string) string {
 func extractBinary(archive io.Reader, dir string) (string, error) {
 	zr, err := gzip.NewReader(archive)
 	if err != nil {
-		return "", errors.New("архив повреждён")
+		return "", errors.New("the archive is damaged")
 	}
 	defer zr.Close()
 	tr := tar.NewReader(zr)
 	for {
 		header, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return "", errors.New("в архиве нет файла arrow")
+			return "", errors.New("the archive has no arrow file")
 		}
 		if err != nil {
-			return "", errors.New("архив повреждён")
+			return "", errors.New("the archive is damaged")
 		}
 		if header.Typeflag != tar.TypeReg || filepath.Base(header.Name) != "arrow" {
 			continue

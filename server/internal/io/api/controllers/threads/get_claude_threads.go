@@ -14,12 +14,12 @@ import (
 
 // GetClaudeThreads godoc
 //
-//	@Summary		Найти сессии Claude Code по рабочей папке
-//	@Description	Сервер читает файлы сессий Claude Code. Ответ содержит id, название и время изменения, без текста бесед.
+//	@Summary		Find Claude Code sessions by working folder
+//	@Description	The server reads Claude Code session files. The response holds id, title and modification time, without conversation text.
 //	@Tags			claude
 //	@Produce		json
-//	@Param			cwd		query		string	true	"Абсолютный путь рабочей папки (точное совпадение)"
-//	@Param			after	query		string	false	"Курсор предыдущей страницы"
+//	@Param			cwd		query		string	true	"Absolute path of the working folder (exact match)"
+//	@Param			after	query		string	false	"Cursor of the previous page"
 //	@Param			limit	query		int		false	"Page size"	default(100)	minimum(1)	maximum(200)
 //	@Success		200		{object}	dto.ThreadPage
 //	@Failure		400,500	{object}	errs.HTTPError

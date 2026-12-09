@@ -25,8 +25,8 @@ func New(service Service) Controller {
 
 // GetStatus godoc
 //
-//	@Summary		Состояние установки
-//	@Description	Доступность arrow-codex и arrow-claude, подключение Telegram, текущий мастер и последняя ошибка фоновых задач.
+//	@Summary		Installation status
+//	@Description	Availability of arrow-codex and arrow-claude, the Telegram connection, the current master and the last background job error.
 //	@Tags			status
 //	@Produce		json
 //	@Success		200	{object}	models.Status

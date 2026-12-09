@@ -172,7 +172,7 @@ func (c *Client) agentRequest(ctx context.Context, method, path string, query ur
 	if c.session == "" {
 		return Result{}, &Error{
 			Kind:    "missing_session",
-			Message: "Для команды нужна текущая сессия Codex",
+			Message: "The command needs the current Codex or Claude session",
 		}
 	}
 	return c.request(ctx, method, path, query, in, status, true)

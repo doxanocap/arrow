@@ -14,8 +14,8 @@ INSERT INTO agents(name, role, description, harness, session_id, cwd)
 VALUES
     ('user', 'user', '', 'system', NULL, NULL),
     ('telegram', 'telegram', '', 'system', NULL, NULL),
-    ('arrow-codex', 'assistant', 'Встроенный агент Arrow на Codex', 'codex', NULL, NULL),
-    ('arrow-claude', 'assistant', 'Встроенный агент Arrow на Claude', 'claude', NULL, NULL);
+    ('arrow-codex', 'assistant', 'Built-in Arrow agent on Codex', 'codex', NULL, NULL),
+    ('arrow-claude', 'assistant', 'Built-in Arrow agent on Claude', 'claude', NULL, NULL);
 
 CREATE TABLE messages (
     uid TEXT PRIMARY KEY NOT NULL,

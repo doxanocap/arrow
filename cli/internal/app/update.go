@@ -26,7 +26,7 @@ func runUpdate(ctx context.Context, args []string, in io.Reader, out, diag io.Wr
 	f.SetOutput(io.Discard)
 	yes := f.Bool("yes", false, "")
 	if err := f.Parse(args); err != nil || f.NArg() != 0 {
-		return emitFailure(diag, usageFailure("update принимает только --yes"))
+		return emitFailure(diag, usageFailure("update accepts only --yes"))
 	}
 	if err := updateInstall(ctx, *yes, in, out); err != nil {
 		return emitFailure(diag, &failure{Kind: "update_failed", Message: err.Error(), code: exitFailure})
@@ -43,14 +43,14 @@ func updateInstall(ctx context.Context, yes bool, in io.Reader, out io.Writer) e
 	}
 	created, err := ensureHome(home)
 	if err != nil {
-		return fmt.Errorf("не удалось подготовить %s: %w", home, err)
+		return fmt.Errorf("cannot prepare %s: %w", home, err)
 	}
 	if created {
-		say("Создана папка %s и config.env.", home)
+		say("Created %s and config.env.", home)
 	}
 	claude, codex, err := recordClients()
 	if err != nil {
-		return fmt.Errorf("не удалось записать пути клиентов: %w", err)
+		return fmt.Errorf("cannot record client paths: %w", err)
 	}
 	binary, err := installPath()
 	if err != nil {
@@ -82,13 +82,13 @@ func updateInstall(ctx context.Context, yes bool, in io.Reader, out io.Writer) e
 				return err
 			}
 			newVersion = latest
-			say("Получена версия %s, контрольная сумма совпала.", latest)
+			say("Downloaded version %s, checksum matches.", latest)
 		}
 	}
 	if newBinary == "" {
 		if _, err := os.Stat(binary); errors.Is(err, os.ErrNotExist) {
 			if newBinary, err = copySelf(filepath.Dir(binary)); err != nil {
-				return fmt.Errorf("не удалось установить бинарник: %w", err)
+				return fmt.Errorf("cannot install the binary: %w", err)
 			}
 		}
 	}
@@ -118,24 +118,24 @@ func updateInstall(ctx context.Context, yes bool, in io.Reader, out io.Writer) e
 	// 2. A running claude -p turn is cut by the restart: ask first.
 	if loaded && pid > 0 && claudeTurnRunning() && !yes {
 		if !confirmRestart(in, out) {
-			return errors.New("обновление отменено: идёт ход claude -p, повторите позже или запустите arrow update --yes")
+			return errors.New("update cancelled: a claude -p turn is running; try later or run arrow update --yes")
 		}
 	}
 
 	// 3. Stop, copy the database, replace the binary, start, check.
 	hadBinary := fileExists(binary)
 	if err := job.stop(ctx); err != nil {
-		return fmt.Errorf("не удалось остановить сервер: %w", err)
+		return fmt.Errorf("cannot stop the server: %w", err)
 	}
 	backedUp, err := backupDatabase(home)
 	if err != nil {
-		return fmt.Errorf("не удалось сохранить копию базы: %w", err)
+		return fmt.Errorf("cannot save the database copy: %w", err)
 	}
 	swapped := false
 	if newBinary != "" {
 		if err := swapBinary(binary, newBinary); err != nil {
 			_ = restoreAfterFailure(ctx, job, home, binary, false, backedUp, hadBinary && loaded)
-			return fmt.Errorf("не удалось заменить бинарник: %w", err)
+			return fmt.Errorf("cannot replace the binary: %w", err)
 		}
 		newBinary, swapped = "", true
 	}
@@ -148,11 +148,11 @@ func updateInstall(ctx context.Context, yes bool, in io.Reader, out io.Writer) e
 	}
 	if startErr != nil {
 		rollbackErr := restoreAfterFailure(ctx, job, home, binary, swapped, backedUp, loaded)
-		msg := "сервер не ответил на проверку: " + oneLineErr(startErr) + ". Подробности: arrow engine logs."
+		msg := "the server did not pass the readiness check: " + oneLineErr(startErr) + ". See arrow engine logs."
 		if rollbackErr != nil {
-			msg += " Откат не завершён: " + oneLineErr(rollbackErr)
+			msg += " Rollback did not finish: " + oneLineErr(rollbackErr)
 		} else if swapped || backedUp {
-			msg += " Возвращена прежняя версия и копия базы."
+			msg += " The previous version and the database copy were restored."
 		}
 		return errors.New(msg)
 	}
@@ -162,17 +162,17 @@ func updateInstall(ctx context.Context, yes bool, in io.Reader, out io.Writer) e
 func finishUpdate(ctx context.Context, say func(string, ...any), version string, restarted bool) error {
 	changed, err := installSkills()
 	if err != nil {
-		return fmt.Errorf("сервер работает, но скилл не записан: %w", err)
+		return fmt.Errorf("the server is running but the skill was not written: %w", err)
 	}
 	if restarted {
-		say("Сервер запущен и отвечает.")
+		say("The server is running and ready.")
 	} else {
-		say("Сервер уже работает, перезапуск не нужен.")
+		say("The server is already running; no restart needed.")
 	}
 	if len(changed) > 0 {
-		say("Скилл arrow записан: %s.", strings.Join(changed, ", "))
+		say("Skill arrow written: %s.", strings.Join(changed, ", "))
 	}
-	say("Версия %s. Проверка: arrow version.", version)
+	say("Version %s. Check with: arrow version.", version)
 	return nil
 }
 
@@ -193,10 +193,10 @@ func waitReady(ctx context.Context, timeout time.Duration) error {
 }
 
 func confirmRestart(in io.Reader, out io.Writer) bool {
-	fmt.Fprint(out, "Сейчас идёт ход claude -p, перезапуск его оборвёт. Продолжить? [y/N] ")
+	fmt.Fprint(out, "A claude -p turn is running and a restart will cut it off. Continue? [y/N] ")
 	line, _ := bufio.NewReader(in).ReadString('\n')
 	answer := strings.ToLower(strings.TrimSpace(line))
-	return answer == "y" || answer == "yes" || answer == "д" || answer == "да"
+	return answer == "y" || answer == "yes"
 }
 
 // backupDatabase replaces previous/ with a copy of the database files. The

@@ -35,7 +35,7 @@ func (w *workspace) body(v workspaceView) (workspaceBody, []workspaceHint) {
 		body, hints = v.homeBody(w)
 	}
 	if w.directoryError != "" {
-		line := v.paint(inkError, fitText("Сервер недоступен: "+w.directoryError, v.width))
+		line := v.paint(inkError, fitText("Server unavailable: "+w.directoryError, v.width))
 		body.left.rows = append([]string{line, ""}, body.left.rows...)
 		if body.left.selStart >= 0 {
 			body.left.selStart, body.left.selEnd = body.left.selStart+2, body.left.selEnd+2
@@ -60,9 +60,9 @@ func (v workspaceView) homeBody(w *workspace) (workspaceBody, []workspaceHint) {
 	}
 
 	items := w.waitingItems()
-	col.add(v.paint(inkTitle, "Ждут тебя"))
+	col.add(v.paint(inkTitle, "Waiting for you"))
 	if len(items) == 0 {
-		col.add("  " + v.paint(inkMuted, "Ничего не ждёт ответа."))
+		col.add("  " + v.paint(inkMuted, "Nothing is waiting for an answer."))
 	}
 	selected := clampIndex(w.homeIndex, len(items))
 	for i, item := range items {
@@ -75,11 +75,11 @@ func (v workspaceView) homeBody(w *workspace) (workspaceBody, []workspaceHint) {
 	}
 
 	col.add("", "")
-	col.add(v.paintAll(inkMuted, flowText("Arrow передаёт поручения между сессиями Claude и Codex и показывает, что с ними стало.", v.width))...)
+	col.add(v.paintAll(inkMuted, flowText("Arrow passes requests between Claude and Codex sessions and shows what happened to them.", v.width))...)
 
-	hints := []workspaceHint{{key: "←→", label: "вкладки"}, {key: "n", label: "новое поручение"}, {key: "h", label: "справка"}}
+	hints := []workspaceHint{{key: "←→", label: "tabs"}, {key: "n", label: "new request"}, {key: "h", label: "help"}}
 	if len(items) > 0 {
-		hints = append([]workspaceHint{{key: "Enter", label: "открыть", main: true}}, hints...)
+		hints = append([]workspaceHint{{key: "Enter", label: "open", main: true}}, hints...)
 	}
 	return workspaceBody{left: col}, hints
 }
@@ -91,7 +91,7 @@ func (v workspaceView) requestsBody(w *workspace) (workspaceBody, []workspaceHin
 	list := newColumn(&w.requestTop)
 	roots := w.requestRoots()
 	if len(roots) == 0 {
-		list.add(v.paint(inkMuted, "Поручений пока нет."), "", v.paint(inkMuted, "n — дать первое поручение."))
+		list.add(v.paint(inkMuted, "No requests yet."), "", v.paint(inkMuted, "n: give the first request."))
 	}
 	selected := clampIndex(w.requestIndex, len(roots))
 	for i, r := range roots {
@@ -120,12 +120,12 @@ func (v workspaceView) requestsBody(w *workspace) (workspaceBody, []workspaceHin
 		if action := w.mainAction(); action != "" {
 			hints = append(hints, workspaceHint{key: "Enter", label: action, main: true})
 		}
-		hints = append(hints, workspaceHint{key: "↑↓", label: "сообщение"}, workspaceHint{key: "Esc", label: "к списку"})
+		hints = append(hints, workspaceHint{key: "↑↓", label: "message"}, workspaceHint{key: "Esc", label: "to list"})
 	} else {
 		if len(roots) > 0 {
-			hints = append(hints, workspaceHint{key: "Enter", label: "открыть", main: true})
+			hints = append(hints, workspaceHint{key: "Enter", label: "open", main: true})
 		}
-		hints = append(hints, workspaceHint{key: "n", label: "новое поручение"}, workspaceHint{key: "←→", label: "вкладки"})
+		hints = append(hints, workspaceHint{key: "n", label: "new request"}, workspaceHint{key: "←→", label: "tabs"})
 	}
 	return workspaceBody{left: list, right: detail, split: true, leftWidth: listWidth, focusRight: w.chainFocus}, hints
 }
@@ -176,11 +176,11 @@ func (w *workspace) mainAction() string {
 	case !ok || !w.isIncoming(m):
 		return ""
 	case canTake(m):
-		return "принять"
+		return "take"
 	case w.canReply(m):
-		return "ответить"
+		return "reply"
 	case canAck(m):
-		return "подтвердить"
+		return "acknowledge"
 	default:
 		return ""
 	}
@@ -191,7 +191,7 @@ func (v workspaceView) agentsBody(w *workspace) (workspaceBody, []workspaceHint)
 
 	list := newColumn(&w.agentTop)
 	if len(w.agents) == 0 {
-		list.add(v.paint(inkMuted, "Агентов пока нет."))
+		list.add(v.paint(inkMuted, "No agents yet."))
 	}
 	selected := clampIndex(w.agentIndex, len(w.agents))
 	for i, agent := range w.agents {
@@ -214,28 +214,28 @@ func (v workspaceView) agentsBody(w *workspace) (workspaceBody, []workspaceHint)
 		detail.add(v.paint(agentInk(agent.ID), fitText(agentLabel(agent.ID), detailWidth)))
 		switch agent.ID {
 		case ownerAgentKey:
-			detail.add(v.paint(inkMuted, fitText("Это ты в окне Arrow.", detailWidth)))
+			detail.add(v.paint(inkMuted, fitText("This is you in the Arrow window.", detailWidth)))
 		case telegramAgentKey:
-			detail.add(v.paint(inkMuted, fitText("Это ты с телефона, через Telegram.", detailWidth)))
+			detail.add(v.paint(inkMuted, fitText("This is you on the phone, through Telegram.", detailWidth)))
 		}
-		detail.add(v.field("Адрес   ", agent.ID, detailWidth)...)
-		detail.add(v.field("Роль    ", agent.Role, detailWidth)...)
+		detail.add(v.field("Address    ", agent.ID, detailWidth)...)
+		detail.add(v.field("Role       ", agent.Role, detailWidth)...)
 		if agent.Harness != "" {
-			detail.add(v.field("Среда   ", agent.Harness, detailWidth)...)
+			detail.add(v.field("Harness    ", agent.Harness, detailWidth)...)
 		}
 		description := agent.Description
 		if description == "" {
-			description = "не задано"
+			description = "not set"
 		}
-		detail.add(v.field("Описание", description, detailWidth)...)
-		folder := "не задана"
+		detail.add(v.field("Description", description, detailWidth)...)
+		folder := "not set"
 		if agent.CWD != nil && *agent.CWD != "" {
 			folder = *agent.CWD
 		}
-		detail.add(v.field("Папка   ", folder, detailWidth)...)
+		detail.add(v.field("Folder     ", folder, detailWidth)...)
 		detail.add("")
 
-		in, out := " Входящие ", " Исходящие "
+		in, out := " Incoming ", " Outgoing "
 		if w.mailOut {
 			detail.add(v.paint(inkDim, in) + " " + v.paint(inkTab, out))
 		} else {
@@ -243,7 +243,7 @@ func (v workspaceView) agentsBody(w *workspace) (workspaceBody, []workspaceHint)
 		}
 		mail := w.agentMail()
 		if len(mail) == 0 {
-			detail.add(v.paint(inkMuted, "Писем нет."))
+			detail.add(v.paint(inkMuted, "No messages."))
 		}
 		now := time.Now()
 		mailSelected := -1
@@ -268,9 +268,9 @@ func (v workspaceView) agentsBody(w *workspace) (workspaceBody, []workspaceHint)
 
 	var hints []workspaceHint
 	if w.mailFocus {
-		hints = []workspaceHint{{key: "Enter", label: "открыть поручение", main: true}, {key: "Tab", label: "входящие / исходящие"}, {key: "Esc", label: "к списку"}}
+		hints = []workspaceHint{{key: "Enter", label: "open request", main: true}, {key: "Tab", label: "incoming / outgoing"}, {key: "Esc", label: "to list"}}
 	} else {
-		hints = []workspaceHint{{key: "Enter", label: "почта", main: true}, {key: "e", label: "изменить роль"}, {key: "Tab", label: "входящие / исходящие"}, {key: "←→", label: "вкладки"}}
+		hints = []workspaceHint{{key: "Enter", label: "mailbox", main: true}, {key: "e", label: "edit"}, {key: "Tab", label: "incoming / outgoing"}, {key: "←→", label: "tabs"}}
 	}
 	return workspaceBody{left: list, right: detail, split: true, leftWidth: listWidth, focusRight: w.mailFocus}, hints
 }
@@ -310,9 +310,9 @@ func (v workspaceView) settingsBody(w *workspace) (workspaceBody, []workspaceHin
 	}
 	// A narrow terminal shows the sections alone: Enter opens one before it acts.
 	if len(hints) == 0 || (w.narrow && !w.settingsFocus && !w.telegram.busy() && !w.restart.open) {
-		hints = []workspaceHint{{key: "↑↓", label: "раздел"}, {key: "←→", label: "вкладки"}}
+		hints = []workspaceHint{{key: "↑↓", label: "section"}, {key: "←→", label: "tabs"}}
 		if w.narrow {
-			hints = append([]workspaceHint{{key: "Enter", label: "открыть", main: true}}, hints...)
+			hints = append([]workspaceHint{{key: "Enter", label: "open", main: true}}, hints...)
 		}
 	}
 	focus := w.settingsFocus || w.telegram.busy() || w.restart.open
@@ -321,14 +321,14 @@ func (v workspaceView) settingsBody(w *workspace) (workspaceBody, []workspaceHin
 
 func (v workspaceView) serverDetail(w *workspace, col *workspaceColumn, width int) []workspaceHint {
 	s := w.system
-	server := "работает · " + localConnection()
+	server := "running · " + localConnection()
 	if w.directoryError != "" {
-		server = "недоступен: " + w.directoryError
+		server = "unavailable: " + w.directoryError
 	}
 	label := func(s string) string { return padRight(s, 12) }
-	col.add(v.field(label("Сервер"), server, width)...)
+	col.add(v.field(label("Server"), server, width)...)
 	if s.statusErr != "" {
-		col.add(v.field(label("Сборка"), s.statusErr, width)...)
+		col.add(v.field(label("Build"), s.statusErr, width)...)
 	} else {
 		build := clientVersion
 		if s.builtAt != "" {
@@ -337,29 +337,29 @@ func (v workspaceView) serverDetail(w *workspace, col *workspaceColumn, width in
 		if len(s.revision) >= 7 {
 			build += " · " + s.revision[:7]
 		}
-		col.add(v.field(label("Сборка"), build, width)...)
+		col.add(v.field(label("Build"), build, width)...)
 	}
 	master := ""
 	if w.status != nil {
 		master = w.status.Master
 	}
-	col.add(v.field(label("Мастер"), joinParts(master, builtinState(w.status, master)), width)...)
+	col.add(v.field(label("Master"), joinParts(master, builtinState(w.status, master)), width)...)
 	for _, key := range []string{"arrow-claude", "arrow-codex"} {
 		col.add(v.field(label(key), builtinState(w.status, key), width)...)
 	}
 
 	col.add("")
 	if !w.restart.open {
-		col.add(v.paintAll(inkMuted, flowText("Перезапуск применяет config.env и прерывает текущие ходы агентов.", width))...)
-		return []workspaceHint{{key: "Enter", label: "перезапустить", main: true}, {key: "↑↓", label: "раздел"}, {key: "←→", label: "вкладки"}}
+		col.add(v.paintAll(inkMuted, flowText("A restart applies config.env and cuts off running agent turns.", width))...)
+		return []workspaceHint{{key: "Enter", label: "restart", main: true}, {key: "↑↓", label: "section"}, {key: "←→", label: "tabs"}}
 	}
-	col.add(v.paint(inkTitle, "Перезапустить сервер?"))
+	col.add(v.paint(inkTitle, "Restart the server?"))
 	if w.restart.claudeTurn {
-		col.add(v.paintAll(inkError, flowText("Сейчас идёт ход claude -p: перезапуск оборвёт его.", width))...)
+		col.add(v.paintAll(inkError, flowText("A claude -p turn is running: a restart will cut it off.", width))...)
 	} else {
-		col.add(v.paint(inkMuted, "Ходов claude -p нет."))
+		col.add(v.paint(inkMuted, "No claude -p turns are running."))
 	}
-	return []workspaceHint{{key: "Enter", label: "перезапустить", main: true}, {key: "Esc", label: "отмена"}}
+	return []workspaceHint{{key: "Enter", label: "restart", main: true}, {key: "Esc", label: "cancel"}}
 }
 
 // builtinState reads a built-in agent's availability from /status.
@@ -370,9 +370,9 @@ func builtinState(status *engine.Status, key string) string {
 	for _, agent := range status.Agents {
 		if agent.Key == key {
 			if agent.Available {
-				return "доступен"
+				return "available"
 			}
-			return "недоступен: " + oneLine(deref(agent.Error))
+			return "unavailable: " + oneLine(deref(agent.Error))
 		}
 	}
 	return ""
@@ -380,9 +380,9 @@ func builtinState(status *engine.Status, key string) string {
 
 func (v workspaceView) logsDetail(w *workspace, col *workspaceColumn, width int) []workspaceHint {
 	s := w.system
-	title := "Журнал сервера"
+	title := "Server log"
 	if s.errorsOnly {
-		title += " · только ошибки"
+		title += " · errors only"
 	}
 	col.add(v.section(title, width))
 	if s.logErr != "" {
@@ -402,27 +402,27 @@ func (v workspaceView) logsDetail(w *workspace, col *workspaceColumn, width int)
 	end := len(logs) - w.scroll
 	col.add(logs[max(0, end-room):end]...)
 	if len(logs) == 0 {
-		col.add(v.paint(inkMuted, "Записей нет."))
+		col.add(v.paint(inkMuted, "No records."))
 	}
 	if w.settingsFocus {
-		return []workspaceHint{{key: "↑↓", label: "прокрутка"}, {key: "Tab", label: "только ошибки"}, {key: "Esc", label: "к разделам"}}
+		return []workspaceHint{{key: "↑↓", label: "scroll"}, {key: "Tab", label: "errors only"}, {key: "Esc", label: "to sections"}}
 	}
-	return []workspaceHint{{key: "Enter", label: "листать", main: true}, {key: "↑↓", label: "раздел"}, {key: "←→", label: "вкладки"}}
+	return []workspaceHint{{key: "Enter", label: "browse", main: true}, {key: "↑↓", label: "section"}, {key: "←→", label: "tabs"}}
 }
 
 func (v workspaceView) timeoutsDetail(w *workspace, col *workspaceColumn, width int) {
 	s := w.system
-	col.add(v.section(fmt.Sprintf("Просроченные · %d", len(s.timeouts)), width))
+	col.add(v.section(fmt.Sprintf("Overdue · %d", len(s.timeouts)), width))
 	switch {
 	case s.timeoutsErr != "":
 		col.add(v.paint(inkError, fitText(s.timeoutsErr, width)))
 	case len(s.timeouts) == 0:
-		col.add(v.paint(inkMuted, "Просроченных поручений нет."))
+		col.add(v.paint(inkMuted, "No overdue requests."))
 	}
 	for _, m := range s.timeouts {
 		deadline := ""
 		if m.TimeoutAt != nil {
-			deadline = "срок " + shortStamp(*m.TimeoutAt)
+			deadline = "deadline " + shortStamp(*m.TimeoutAt)
 		}
 		route := agentLabel(messageSender(m)) + " → " + agentLabel(m.To)
 		col.add(v.itemRow(false, width, route, 26, agentInk(messageSender(m)), previewText(m.Text), deadline, inkError))
@@ -430,31 +430,31 @@ func (v workspaceView) timeoutsDetail(w *workspace, col *workspaceColumn, width 
 }
 
 func (v workspaceView) helpDetail(col *workspaceColumn, width int) {
-	col.add(flowText("Arrow передаёт поручения между сессиями Claude и Codex. Поручение — это задача от начала до конца: кто поручил, кому передали, записки, итог и подтверждение.", width)...)
-	col.add("", v.paint(inkTitle, "Вкладки"))
+	col.add(flowText("Arrow passes requests between Claude and Codex sessions. A request is a task from start to end: who asked, who got it, steers, the result and the acknowledgement.", width)...)
+	col.add("", v.paint(inkTitle, "Tabs"))
 	for _, row := range [][2]string{
-		{"Главная", "что ждёт тебя"},
-		{"Поручения", "все поручения команды и их цепочки"},
-		{"Агенты", "кто в команде, его почта и роль"},
-		{"Настройки", "сервер, Telegram, журнал, просроченные"},
+		{"Home", "what waits for you"},
+		{"Requests", "all team requests and their chains"},
+		{"Agents", "who is on the team, their mailbox and role"},
+		{"Settings", "server, Telegram, log, overdue"},
 	} {
 		col.add("  " + v.paint(inkAccent, padRight(row[0], 11)) + fitText(row[1], width-13))
 	}
-	col.add("", v.paint(inkTitle, "Клавиши"))
+	col.add("", v.paint(inkTitle, "Keys"))
 	for _, row := range [][2]string{
-		{"←→", "вкладки"},
-		{"↑↓", "выбор в списке"},
-		{"Enter", "главное действие, его название внизу"},
-		{"Esc", "назад"},
-		{"n", "новое поручение"},
-		{"e", "изменить роль агента на вкладке «Агенты»"},
-		{"Tab", "входящие или исходящие в почте"},
-		{"h", "эта справка"},
-		{"q", "выход, также Ctrl-C"},
+		{"←→", "tabs"},
+		{"↑↓", "select in the list"},
+		{"Enter", "the main action, named at the bottom"},
+		{"Esc", "back"},
+		{"n", "new request"},
+		{"e", "edit the agent on the Agents tab"},
+		{"Tab", "incoming or outgoing in a mailbox"},
+		{"h", "this help"},
+		{"q", "quit, also Ctrl-C"},
 	} {
 		col.add("  " + v.paint(inkAccent, padRight(row[0], 7)) + fitText(row[1], width-9))
 	}
-	col.add("", v.paint(inkMuted, fitText("Буквы работают и в русской раскладке. Команды для агентов: arrow cli --help", width)))
+	col.add("", v.paint(inkMuted, fitText("Letter keys also work in the Russian layout. Agent commands: arrow cli --help", width)))
 }
 
 func (v workspaceView) logRow(line logLine, width int) string {
@@ -481,10 +481,10 @@ func (v workspaceView) formBody(w *workspace) (workspaceBody, []workspaceHint) {
 	col := newColumn(nil)
 	col.add(v.paint(inkAccent, fitText(form.title, v.width)), "")
 	if form.replyTo != "" {
-		col.add(v.field("Ответ на", previewText(form.replyText), v.width)...)
+		col.add(v.field("Reply to", previewText(form.replyText), v.width)...)
 		col.add("")
 	}
-	hints := []workspaceHint{{key: "Ctrl-S", label: "сохранить", main: true}, {key: "Tab", label: "поле"}, {key: "Esc", label: "отменить"}}
+	hints := []workspaceHint{{key: "Ctrl-S", label: "save", main: true}, {key: "Tab", label: "field"}, {key: "Esc", label: "cancel"}}
 	for i, field := range form.fields {
 		label := "  " + field.label
 		value := field.value
@@ -493,7 +493,7 @@ func (v workspaceView) formBody(w *workspace) (workspaceBody, []workspaceHint) {
 			label, ink = "› "+field.label, inkAccent
 			value += "▏"
 			if field.multiline {
-				hints = []workspaceHint{{key: "Ctrl-S", label: "сохранить", main: true}, {key: "Ctrl-J", label: "строка"}, {key: "Esc", label: "отменить"}}
+				hints = []workspaceHint{{key: "Ctrl-S", label: "save", main: true}, {key: "Ctrl-J", label: "line"}, {key: "Esc", label: "cancel"}}
 			}
 		}
 		start := len(col.rows)
@@ -510,21 +510,21 @@ func (v workspaceView) formBody(w *workspace) (workspaceBody, []workspaceHint) {
 }
 
 func messageTimeline(m engine.Message) string {
-	parts := []string{"отправлено " + shortStamp(m.SentAt)}
+	parts := []string{"sent " + shortStamp(m.SentAt)}
 	if m.ReceivedAt != nil {
-		parts = append(parts, "принято "+shortStamp(*m.ReceivedAt))
+		parts = append(parts, "taken "+shortStamp(*m.ReceivedAt))
 	}
 	if m.RespondedAt != nil {
-		parts = append(parts, "итог "+shortStamp(*m.RespondedAt))
+		parts = append(parts, "result "+shortStamp(*m.RespondedAt))
 	}
 	if m.AckAt != nil {
-		parts = append(parts, "подтверждено "+shortStamp(*m.AckAt))
+		parts = append(parts, "acknowledged "+shortStamp(*m.AckAt))
 	}
 	if m.TimeoutAt != nil {
-		parts = append(parts, "срок "+shortStamp(*m.TimeoutAt))
+		parts = append(parts, "deadline "+shortStamp(*m.TimeoutAt))
 	}
 	if m.DeliveryState != nil && *m.DeliveryState == "rejected" {
-		parts = append(parts, "доставка отклонена")
+		parts = append(parts, "delivery rejected")
 	}
 	return strings.Join(parts, " · ")
 }
@@ -610,11 +610,11 @@ func chainRows(messages []engine.Message) []chainRow {
 func messageKind(m engine.Message) string {
 	switch m.Type {
 	case types.MessageRequest:
-		return "Поручение"
+		return "Request"
 	case types.MessageResponse:
-		return "Итог"
+		return "Result"
 	case types.MessageSteer:
-		return "Записка"
+		return "Steer"
 	default:
 		return string(m.Type)
 	}
@@ -622,7 +622,7 @@ func messageKind(m engine.Message) string {
 
 func textOrEmpty(s string) string {
 	if strings.TrimSpace(s) == "" {
-		return "(без текста)"
+		return "(no text)"
 	}
 	return s
 }

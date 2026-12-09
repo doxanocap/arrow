@@ -14,7 +14,7 @@ import (
 
 // @title			Arrow API
 // @version		0.1
-// @description	Локальный обмен поручениями и ответами. X-Session-Key указывает сессию участника. Время подтверждения ответа хранится в ack_at.
+// @description	Local exchange of requests and responses. X-Session-Key identifies the sender session. The time a response is acknowledged is stored in ack_at.
 // @BasePath		/
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

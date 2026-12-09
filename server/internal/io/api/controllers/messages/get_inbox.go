@@ -13,12 +13,12 @@ import (
 
 // GetInbox godoc
 //
-//	@Summary		Прочитать свои входящие
-//	@Description	Входящие выбранного агента. Получение списка сохраняет отметки времени.
+//	@Summary		Read own inbox
+//	@Description	Incoming messages of the calling agent. Reading the list records the timestamps.
 //	@Tags			private
-//	@Param			X-Session-Key	header	string	true	"Сессия: codex=<session_key> или claude=<UUID>"
+//	@Param			X-Session-Key	header	string	true	"Session: codex=<session_key> or claude=<UUID>"
 //	@Produce		json
-//	@Param			after		query		string	false	"Курсор предыдущей страницы"
+//	@Param			after		query		string	false	"Cursor of the previous page"
 //	@Param			limit		query		int		false	"Page size"	default(100)	minimum(1)	maximum(200)
 //	@Success		200			{object}	models.MessagePage
 //	@Failure		400,404,500	{object}	errs.HTTPError

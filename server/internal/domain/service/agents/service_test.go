@@ -57,7 +57,7 @@ func newTenv(t *testing.T) *tenv {
 }
 
 func TestRegister(t *testing.T) {
-	t.Run("возвращает зарегистрированного агента", func(t *testing.T) {
+	t.Run("returns the registered agent", func(t *testing.T) {
 		env := newTenv(t)
 
 		agent, err := env.service.Register(env.ctx, env.input)
@@ -70,7 +70,7 @@ func TestRegister(t *testing.T) {
 		}
 	})
 
-	t.Run("занятый ключ возвращает конфликт", func(t *testing.T) {
+	t.Run("a taken key returns a conflict", func(t *testing.T) {
 		env := newTenv(t)
 		env.repo.err = errs.ErrAgentKeyConflict
 
@@ -87,7 +87,7 @@ func TestUpdate(t *testing.T) {
 	role := "lead"
 	fields := dto.AgentUpdate{Role: &role}
 
-	t.Run("возвращает изменённого агента", func(t *testing.T) {
+	t.Run("returns the changed agent", func(t *testing.T) {
 		env := newTenv(t)
 		env.repo.count = 1
 
@@ -101,7 +101,7 @@ func TestUpdate(t *testing.T) {
 		}
 	})
 
-	t.Run("переименование возвращает агента под новым адресом", func(t *testing.T) {
+	t.Run("a rename returns the agent under the new address", func(t *testing.T) {
 		env := newTenv(t)
 		env.repo.count = 1
 		key := types.AgentKey("critic")
@@ -122,9 +122,9 @@ func TestUpdate(t *testing.T) {
 		err    error
 		status int
 	}{
-		{"неизвестный ключ возвращает 404", 0, nil, http.StatusNotFound},
-		{"занятая сессия возвращает конфликт", 0, errs.ErrAgentSessionConflict, http.StatusConflict},
-		{"занятый адрес возвращает конфликт", 0, errs.ErrAgentKeyConflict, http.StatusConflict},
+		{"an unknown key returns 404", 0, nil, http.StatusNotFound},
+		{"a taken session returns a conflict", 0, errs.ErrAgentSessionConflict, http.StatusConflict},
+		{"a taken address returns a conflict", 0, errs.ErrAgentKeyConflict, http.StatusConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newTenv(t)

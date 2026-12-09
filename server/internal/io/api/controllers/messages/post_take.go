@@ -12,10 +12,10 @@ import (
 
 // PostTake godoc
 //
-//	@Summary		Принять сообщение по ID
-//	@Description	Для request принимается старейшее ожидающее поручение. Операция устанавливает received_at.
+//	@Summary		Take a message by ID
+//	@Description	For a request, the oldest waiting request is taken. The operation sets received_at.
 //	@Tags			private
-//	@Param			X-Session-Key	header	string	true	"Сессия: codex=<session_key> или claude=<UUID>"
+//	@Param			X-Session-Key	header	string	true	"Session: codex=<session_key> or claude=<UUID>"
 //	@Param			message_id		path	string	true	"Message ID"
 //	@Success		204
 //	@Failure		400,404,409,500	{object}	errs.HTTPError

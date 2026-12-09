@@ -18,9 +18,9 @@ func writeResult(out io.Writer, format outputFormat, cmd command, raw []byte) er
 			_, err := fmt.Fprintln(out, "null")
 			return err
 		}
-		label := "Принятие или прочтение отмечено"
+		label := "Take or read recorded"
 		if operation == "ack" {
-			label = "Получение подтверждено"
+			label = "Receipt acknowledged"
 		}
 		_, err := fmt.Fprintf(out, "#%s  %s\n", oneLine(cmd.id), label)
 		return err
@@ -39,11 +39,11 @@ func writeResult(out io.Writer, format outputFormat, cmd command, raw []byte) er
 			return err
 		}
 		for _, item := range body.Results {
-			status := "Исход неизвестен"
+			status := "Outcome unknown"
 			if item.ID != "" {
-				status = "Сохранено #" + oneLine(item.ID) + " · доставка проверяется отдельно"
+				status = "Saved #" + oneLine(item.ID) + " · delivery is checked separately"
 				if cmd.send.Steer {
-					status = "Уточнение сохранено #" + oneLine(item.ID) + " · доставка проверяется отдельно"
+					status = "Steer saved #" + oneLine(item.ID) + " · delivery is checked separately"
 				}
 			}
 			if item.Error != "" {
@@ -54,9 +54,9 @@ func writeResult(out io.Writer, format outputFormat, cmd command, raw []byte) er
 					if cmd.send.ReplyTo != "" {
 						switch item.Error {
 						case types.RecipientReplyNotFound:
-							status = "Ответ отклонён: поручение не найдено или недоступно"
+							status = "Reply rejected: the request was not found or is not available"
 						case types.RecipientReplyConflict:
-							status = "Ответ отклонён: сообщение нельзя завершить в текущем состоянии"
+							status = "Reply rejected: the message cannot be completed in its current state"
 						}
 					}
 				}
@@ -85,9 +85,9 @@ func writeResult(out io.Writer, format outputFormat, cmd command, raw []byte) er
 		return err
 	}
 	if len(page.Records) == 0 {
-		message := "Нет записей"
+		message := "No records"
 		if operation == "inbox" {
-			message = "Входящих сообщений нет"
+			message = "No incoming messages"
 		}
 		_, err := fmt.Fprintln(out, message)
 		return err

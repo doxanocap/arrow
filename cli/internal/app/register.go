@@ -28,7 +28,7 @@ func registerInteractive(ctx context.Context, input io.Reader, prompts io.Writer
 		req.SessionID = session.id
 	}
 	if req.SessionID == "" {
-		return empty, workspaceConfig{}, usageFailure("Укажите --session_id или зарегистрируйтесь из выбранной сессии")
+		return empty, workspaceConfig{}, usageFailure("Give --session_id or register from the chosen session")
 	}
 	interactive := req.Key == ""
 	if interactive {
@@ -71,19 +71,19 @@ func registerInteractive(ctx context.Context, input io.Reader, prompts io.Writer
 		return line, nil
 	}
 	if interactive {
-		if req.Key, err = prompt("Адрес агента", ""); err != nil {
+		if req.Key, err = prompt("Agent address", ""); err != nil {
 			return empty, cfg, err
 		}
-		if req.Role, err = prompt("Роль", ""); err != nil {
+		if req.Role, err = prompt("Role", ""); err != nil {
 			return empty, cfg, err
 		}
 		if req.Key == "" || req.Role == "" {
 			return empty, cfg, usageFailure("agent key and role are required")
 		}
-		if req.Description, err = prompt("Описание (необязательно)", ""); err != nil {
+		if req.Description, err = prompt("Description (optional)", ""); err != nil {
 			return empty, cfg, err
 		}
-		format, err := prompt("Формат: text или json", string(cfg.Output))
+		format, err := prompt("Format: text or json", string(cfg.Output))
 		if err != nil {
 			return empty, cfg, err
 		}
@@ -150,7 +150,7 @@ func prepareRegistration(ctx context.Context, client *engine.Client, req *engine
 		}
 		// The server wakes a closed Claude session in its folder, so a new agent needs one.
 		if req.CWD == nil {
-			return false, usageFailure("Укажите --cwd: рабочую папку этой сессии")
+			return false, usageFailure("Give --cwd: the working folder of this session")
 		}
 		return false, nil
 	}
@@ -165,7 +165,7 @@ func prepareRegistration(ctx context.Context, client *engine.Client, req *engine
 		req.CWD = agent.CWD
 	}
 	if req.CWD == nil {
-		return false, usageFailure("Укажите --cwd: рабочую папку этой сессии")
+		return false, usageFailure("Give --cwd: the working folder of this session")
 	}
 	return true, nil
 }
@@ -174,11 +174,11 @@ func prepareRegistration(ctx context.Context, client *engine.Client, req *engine
 func sessionDir(path string) (string, *failure) {
 	path = strings.TrimSpace(path)
 	if !filepath.IsAbs(path) {
-		return "", usageFailure("Рабочая папка должна быть абсолютным путём")
+		return "", usageFailure("The working folder must be an absolute path")
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
-		return "", usageFailure("Рабочая папка не найдена: " + path)
+		return "", usageFailure("Working folder not found: " + path)
 	}
 	return filepath.Clean(path), nil
 }

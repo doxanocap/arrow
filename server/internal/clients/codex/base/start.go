@@ -59,7 +59,7 @@ type completedTurn struct {
 func (c *rpcConn) runInitialTurn(threadID string) error {
 	const (
 		method = "turn/start"
-		prompt = "Инициализация мастера Arrow. Ответь только READY. Не вызывай инструменты."
+		prompt = "Arrow master initialization. Reply with READY only. Do not call tools."
 	)
 	id, err := c.send(method, startTurnParams{
 		ThreadID: threadID,

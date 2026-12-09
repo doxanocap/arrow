@@ -49,7 +49,7 @@ const (
 )
 
 func TestOwnerWindow(t *testing.T) {
-	t.Run("owner= с токеном установки действует как user", func(t *testing.T) {
+	t.Run("owner= with the install token acts as user", func(t *testing.T) {
 		flow := newApprovalFlow(t, "")
 
 		var me models.Agent
@@ -60,18 +60,18 @@ func TestOwnerWindow(t *testing.T) {
 		}
 	})
 
-	t.Run("owner= с чужим токеном отклоняется", func(t *testing.T) {
+	t.Run("owner= with a foreign token is rejected", func(t *testing.T) {
 		flow := newApprovalFlow(t, "")
 
 		flow.requestAs(t, http.MethodGet, approvalAPI+"/agents/me", "owner=wrong", nil, http.StatusBadRequest, nil)
 	})
 
-	t.Run("поручение владельцу видно в окне и принимается", func(t *testing.T) {
+	t.Run("a request to the owner is visible in the window and can be taken", func(t *testing.T) {
 		flow := newApprovalFlow(t, "")
 		flow.register(t, approvalRequester)
 		owner := "owner=" + approvalOwnerToken
 
-		task := flow.send(t, approvalRequester, string(types.UserAgentKey), "Подтверди выкладку", uuid.Nil)
+		task := flow.send(t, approvalRequester, string(types.UserAgentKey), "Confirm the release", uuid.Nil)
 		flow.dispatch(t)
 
 		var inbox models.MessagePage
@@ -88,7 +88,7 @@ func TestSendWakesDispatch(t *testing.T) {
 	flow.register(t, approvalTaskAuthor)
 	flow.register(t, approvalRequester)
 
-	flow.send(t, approvalTaskAuthor, approvalRequester, "Срочно", uuid.Nil)
+	flow.send(t, approvalTaskAuthor, approvalRequester, "Urgent", uuid.Nil)
 
 	select {
 	case <-flow.signal:
@@ -101,9 +101,9 @@ func TestTeamFeed(t *testing.T) {
 	flow := newApprovalFlow(t, "")
 	flow.register(t, approvalTaskAuthor)
 	flow.register(t, approvalRequester)
-	first := flow.send(t, approvalTaskAuthor, approvalRequester, "Первое", uuid.Nil)
-	second := flow.send(t, approvalRequester, approvalTaskAuthor, "Второе", uuid.Nil)
-	third := flow.send(t, approvalTaskAuthor, string(types.UserAgentKey), "Третье", uuid.Nil)
+	first := flow.send(t, approvalTaskAuthor, approvalRequester, "First", uuid.Nil)
+	second := flow.send(t, approvalRequester, approvalTaskAuthor, "Second", uuid.Nil)
+	third := flow.send(t, approvalTaskAuthor, string(types.UserAgentKey), "Third", uuid.Nil)
 
 	var page models.MessagePage
 	flow.request(t, http.MethodGet, "/api/v1/messages?limit=2", "", nil, http.StatusOK, &page)
@@ -129,7 +129,7 @@ func TestOperatorStuckRequest(t *testing.T) {
 		flow := newApprovalFlow(t, "")
 		flow.register(t, approvalTaskAuthor)
 		flow.register(t, approvalRequester)
-		task := flow.send(t, approvalTaskAuthor, approvalRequester, "Первое поручение", uuid.Nil)
+		task := flow.send(t, approvalTaskAuthor, approvalRequester, "First request", uuid.Nil)
 		flow.dispatch(t)
 		return flow, task
 	}
@@ -137,18 +137,18 @@ func TestOperatorStuckRequest(t *testing.T) {
 		return approvalAPI + "/messages/" + task.ID.String() + "/" + action
 	}
 
-	t.Run("просроченное поручение не блокирует следующее", func(t *testing.T) {
+	t.Run("an overdue request does not block the next one", func(t *testing.T) {
 		flow := newApprovalFlow(t, "")
 		flow.register(t, approvalTaskAuthor)
 		flow.register(t, approvalRequester)
 		var sent models.SendResult
 		flow.request(t, http.MethodPost, approvalAPI+"/messages/send", approvalTaskAuthor, map[string]any{
 			"to":              []string{approvalRequester},
-			"text":            "Поручение со сроком",
+			"text":            "Request with a timeout",
 			"timeout_seconds": 1,
 		}, http.StatusOK, &sent)
 		flow.dispatch(t)
-		next := flow.send(t, approvalTaskAuthor, approvalRequester, "Следующее поручение", uuid.Nil)
+		next := flow.send(t, approvalTaskAuthor, approvalRequester, "Next request", uuid.Nil)
 
 		flow.dispatch(t)
 		if len(flow.codex.notices) != 1 {
@@ -171,9 +171,9 @@ func TestOperatorStuckRequest(t *testing.T) {
 		}
 	})
 
-	t.Run("закрыть снимает блокировку следующего поручения", func(t *testing.T) {
+	t.Run("closing unblocks the next request", func(t *testing.T) {
 		flow, task := stuck(t)
-		next := flow.send(t, approvalTaskAuthor, approvalRequester, "Второе поручение", uuid.Nil)
+		next := flow.send(t, approvalTaskAuthor, approvalRequester, "Second request", uuid.Nil)
 		flow.dispatch(t)
 		if len(flow.codex.notices) != 1 {
 			t.Fatalf("second request was delivered while the first was active")
@@ -188,7 +188,7 @@ func TestOperatorStuckRequest(t *testing.T) {
 		flow.requestAs(t, http.MethodPost, path(task, "close"), owner, nil, http.StatusConflict, nil)
 	})
 
-	t.Run("агенту закрытие запрещено", func(t *testing.T) {
+	t.Run("closing is forbidden for an agent", func(t *testing.T) {
 		flow, task := stuck(t)
 
 		flow.request(t, http.MethodPost, path(task, "close"), approvalTaskAuthor, nil, http.StatusForbidden, nil)
@@ -200,8 +200,8 @@ func TestFailedDeliveryMovesBack(t *testing.T) {
 	flow.register(t, approvalTaskAuthor)
 	flow.register(t, approvalRequester)
 	flow.codex.fail = types.AgentKey(approvalRequester)
-	flow.send(t, approvalTaskAuthor, approvalRequester, "Закрытой сессии", uuid.Nil)
-	next := flow.send(t, approvalRequester, approvalTaskAuthor, "Открытой сессии", uuid.Nil)
+	flow.send(t, approvalTaskAuthor, approvalRequester, "For the closed session", uuid.Nil)
+	next := flow.send(t, approvalRequester, approvalTaskAuthor, "For the open session", uuid.Nil)
 
 	if err := flow.delivery.Dispatch(t.Context()); err == nil {
 		t.Fatal("failed delivery returned no error")
@@ -218,22 +218,22 @@ func TestApprovalThroughMaster(t *testing.T) {
 		name string
 		text string
 	}{
-		{name: "approved", text: "Разрешаю проверить тестовый счётчик"},
-		{name: "denied", text: "Не разрешаю проверять тестовый счётчик"},
+		{name: "approved", text: "I allow checking the test counter"},
+		{name: "denied", text: "I do not allow checking the test counter"},
 	} {
 		t.Run(decision.name, func(t *testing.T) {
 			flow := newApprovalFlow(t, decision.text)
 			flow.register(t, approvalTaskAuthor)
 			flow.register(t, approvalRequester)
 
-			task := flow.send(t, approvalTaskAuthor, approvalRequester, "Проверь тестовый сценарий", uuid.Nil)
+			task := flow.send(t, approvalTaskAuthor, approvalRequester, "Check the test scenario", uuid.Nil)
 			if task.RequestID == nil || *task.RequestID == "" {
 				t.Fatal("root request has no request_id")
 			}
 			flow.dispatch(t)
 			flow.request(t, http.MethodPost, approvalAPI+"/messages/"+task.ID.String()+"/take", approvalRequester, nil, http.StatusNoContent, nil)
 
-			const question = "Можно проверить тестовый счётчик?"
+			const question = "May I check the test counter?"
 			ask := flow.send(t, approvalRequester, approvalMaster, question, *task.ID)
 			flow.dispatch(t)
 			flow.codex.expectSteer(t, approvalRequester, approvalMasterAgent, *ask.ID, question)
@@ -472,7 +472,7 @@ func (c *approvalCodex) expectSteer(t *testing.T, from, to string, uid uuid.UUID
 		t.Fatal("no Codex notice was delivered")
 	}
 	notice := c.notices[len(c.notices)-1]
-	for _, part := range []string{"Arrow · steer от " + from, "message_id: " + uid.String(), "\n\n" + text + "\n\n"} {
+	for _, part := range []string{"Arrow · steer from " + from, "message_id: " + uid.String(), "\n\n" + text + "\n\n"} {
 		if !strings.Contains(notice.text, part) {
 			t.Fatalf("Codex notice to %s lacks %q: %q", notice.to, part, notice.text)
 		}

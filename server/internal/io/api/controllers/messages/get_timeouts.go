@@ -13,11 +13,11 @@ import (
 
 // GetTimeouts godoc
 //
-//	@Summary		Получить просрочки по адресатам
-//	@Description	Возвращает получателей с наступившим timeout_at и пустым responded_at. Для повторного обхода не передавайте after.
+//	@Summary		Get overdue requests by recipient
+//	@Description	Returns recipients whose timeout_at has passed and whose responded_at is empty. Omit after to start the scan over.
 //	@Tags			messages
 //	@Produce		json
-//	@Param			after	query		string	false	"Курсор предыдущей страницы"
+//	@Param			after	query		string	false	"Cursor of the previous page"
 //	@Param			limit	query		int		false	"Maximum distinct messages; all expired recipients are included"	default(100)	minimum(1)	maximum(200)
 //	@Success		200		{object}	models.MessagePage
 //	@Failure		400,500	{object}	errs.HTTPError

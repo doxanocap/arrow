@@ -81,7 +81,7 @@ func (w *workspace) waitingItems() []homeItem {
 			}
 			reason := waitingReason(m, owner, now)
 			// Telegram does not acknowledge; a reply that reached the phone needs nothing more.
-			if owner == telegramAgentKey && reason == "ждёт ACK" {
+			if owner == telegramAgentKey && reason == "waits for ACK" {
 				reason = ""
 			}
 			if reason != "" && !seen[m.ID] {
@@ -100,23 +100,23 @@ func waitingReason(m engine.Message, mailbox string, now time.Time) string {
 	incoming := m.To == mailbox
 	switch {
 	case incoming && m.Type == types.MessageRequest && m.RespondedAt == nil && m.ReceivedAt == nil:
-		return "ждёт принятия"
+		return "waits to be taken"
 	case incoming && m.Type == types.MessageRequest && m.RespondedAt == nil:
-		return "ждёт итога"
+		return "waits for result"
 	case incoming && m.Type == types.MessageResponse && m.AckAt == nil:
-		return "ждёт ACK"
+		return "waits for ACK"
 	case incoming:
 		return ""
 	case m.Type == types.MessageRequest && m.RespondedAt == nil && m.TimeoutAt != nil:
 		if deadline, err := time.Parse(time.RFC3339Nano, *m.TimeoutAt); err == nil && !deadline.After(now) {
-			return "просрочено"
+			return "overdue"
 		}
 	}
 	// An unknown outcome asks nothing of the owner: Claude deliveries report it
 	// even when the message arrived. A rejection is worth a resend until the
 	// receiver shows it got the message anyway.
 	if m.DeliveryState != nil && *m.DeliveryState == "rejected" && m.ReceivedAt == nil && m.AckAt == nil {
-		return "доставка отклонена"
+		return "delivery rejected"
 	}
 	return ""
 }
@@ -190,15 +190,15 @@ func (w *workspace) agentMail() []engine.Message {
 func requestState(m engine.Message, now time.Time) (string, string) {
 	switch {
 	case m.AckAt != nil:
-		return "подтверждено", inkDim
+		return "acknowledged", inkDim
 	case m.RespondedAt != nil:
-		return "есть итог", inkDone
+		return "has result", inkDone
 	case m.TimeoutAt != nil && expired(*m.TimeoutAt, now):
-		return "просрочено", inkError
+		return "overdue", inkError
 	case m.ReceivedAt != nil:
-		return "в работе", inkWorking
+		return "in progress", inkWorking
 	default:
-		return "ждёт принятия", inkWaiting
+		return "waits to be taken", inkWaiting
 	}
 }
 
@@ -206,12 +206,12 @@ func requestState(m engine.Message, now time.Time) (string, string) {
 func messageState(m engine.Message, now time.Time) (string, string) {
 	switch m.Type {
 	case types.MessageSteer:
-		return "записка", inkDim
+		return "steer", inkDim
 	case types.MessageResponse:
 		if m.AckAt != nil {
-			return "итог · подтверждён", inkDim
+			return "result · acknowledged", inkDim
 		}
-		return "итог · ждёт ACK", inkDone
+		return "result · waits for ACK", inkDone
 	default:
 		return requestState(m, now)
 	}

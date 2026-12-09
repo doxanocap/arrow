@@ -60,9 +60,9 @@ func agentInk(key string) string {
 func agentLabel(key string) string {
 	switch key {
 	case ownerAgentKey:
-		return "ты"
+		return "you"
 	case telegramAgentKey:
-		return "ты · тел."
+		return "you · tel."
 	default:
 		return key
 	}
@@ -305,12 +305,12 @@ func (w *workspace) tabBar(v workspaceView) string {
 	}
 	tabs := strings.Join(parts, " ")
 
-	right, ink := "● сервер", inkGood
+	right, ink := "● server", inkGood
 	switch {
 	case w.directoryError != "":
-		right, ink = "● сервер недоступен", inkError
+		right, ink = "● server unavailable", inkError
 	case w.waitingCount() > 0:
-		right, ink = fmt.Sprintf("● ждут тебя: %d", w.waitingCount()), inkWaiting
+		right, ink = fmt.Sprintf("● waiting for you: %d", w.waitingCount()), inkWaiting
 	}
 	if visibleColumns(tabs)+textColumns(right)+2 > v.width {
 		return tabs

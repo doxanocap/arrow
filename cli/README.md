@@ -1,119 +1,111 @@
 # Arrow CLI
 
-`arrow cli` работает с локальным engine. Несколько Codex-чатов в одной папке могут зарегистрировать разные адреса.
+`arrow cli` talks to the local server. Several Codex chats in one folder can register different addresses.
 
-Для проверки другой сборки CLI из корня Arrow:
+To try another build of the CLI from the Arrow root:
 
 ```sh
 make build
 ./bin/arrow cli agents
 ```
 
-`make build` кладёт бинарник в `bin/arrow` и обращается к серверу из `config.env` (`~/.arrow`, папку меняет `ARROW_HOME`). Установку, обновление и сброс выполняют `arrow update` и `arrow reset`, выпуск делает `make release`: порядок описан в [INSTALL.md](../INSTALL.md).
+`make build` puts the binary in `bin/arrow`. It talks to the server named in `config.env` (`~/.arrow`; `ARROW_HOME` moves the folder). Install, update and reset are `arrow update` and `arrow reset`; a release is `make release`. See [INSTALL.md](../INSTALL.md).
 
-## Терминальное окно
+## Terminal window
 
-Запустите `arrow` без аргументов. Окно работает от имени владельца (`user`): токен установки из `config.env` даёт ему право принимать, отвечать и подтверждать. Агенты регистрируются сами через скилл `arrow`.
+Run `arrow` with no arguments. The window acts as the owner (`user`): the installation token from `config.env` lets it take, reply and acknowledge. Agents register themselves through the `arrow` skill.
 
-| Вкладка | Что в ней |
+| Tab | What it shows |
 | --- | --- |
-| Главная | Причина, если что-то не так (Telegram, мастер, свежая ошибка), и «Ждут тебя» |
-| Поручения | Слева поручения команды с состоянием, справа цепочка выбранного деревом и полный текст |
-| Агенты | Слева агенты, справа карточка и почта: входящие и исходящие |
-| Настройки | Сервер и перезапуск, Telegram, журнал, просроченные поручения, справка |
+| Home | The reason if something is wrong (Telegram, master, a fresh error), and "Waiting for you" |
+| Requests | Team requests with their state on the left; on the right the chain of the selected one as a tree and its full text |
+| Agents | Agents on the left; on the right the card and the mailbox, incoming and outgoing |
+| Settings | Server and restart, Telegram, log, overdue requests, help |
 
-| Клавиши | Действие |
+| Key | Action |
 | --- | --- |
-| ←→ | Вкладки |
-| ↑↓, PgUp/PgDn | Выбор в списке |
-| Enter | Главное действие, его название внизу: открыть, принять, ответить, подтвердить |
-| Esc | Назад |
-| `n` | Новое поручение |
-| `e` | Изменить роль агента на вкладке «Агенты» |
-| Tab | Входящие или исходящие в почте; в журнале только ошибки |
-| `h` | Справка |
-| `q`, Ctrl-C | Выход |
+| ←→ | Tabs |
+| ↑↓, PgUp/PgDn | Select in the list |
+| Enter | The main action, named at the bottom: open, take, reply, acknowledge |
+| Esc | Back |
+| `n` | New request |
+| `e` | Edit the agent on the Agents tab: address, role, description, folder |
+| Tab | Incoming or outgoing in a mailbox; errors only in the log |
+| `h` | Help |
+| `q`, Ctrl-C | Quit |
 
-Буквы работают и в русской раскладке. В форме Tab выбирает поле, Ctrl-J добавляет перенос, Ctrl-S сохраняет. Пока Telegram не подключён, окно при запуске проверяет сервер, скилл, Claude и Codex и предлагает подключить бота. Перезапуск сервера из Настроек предупреждает, если идёт ход `claude -p`.
+Letter keys also work in the Russian layout. In a form, Tab picks the field, Ctrl-J adds a line break, Ctrl-S saves. Until Telegram is connected, the window checks the server, the skill, Claude and Codex at start and offers to connect a bot. A server restart from Settings warns if a `claude -p` turn is running.
 
-## Регистрация
+The address of a built-in agent, the master, `user` and `telegram` cannot be changed. A folder cannot be cleared, only replaced.
 
-Из каждого чата запустите команду со своим публичным адресом и ролью. Например, из чата Миры:
+## Registration
+
+From each chat, run the command with your public address and role. For example, from Mira's chat:
 
 ```sh
-arrow cli register --agent_key=mira-reviewer --role='Проверяю миграции' --description='Проверяю изменения схемы'
+arrow cli register --agent_key=mira-reviewer --role='Review migrations' --description='Review schema changes'
 ```
 
-CLI проверяет выбранную сессию через `private/agents/me`: новую регистрирует через `POST /api/v1/private/agents`, уже зарегистрированную меняет через `PATCH /api/v1/private/agents/{agent_key}`. Без флага используется `CODEX_THREAD_ID` и рабочая папка текущей беседы. Для смены своей роли используй тот же `register` с прежним адресом.
+The CLI checks the chosen session through `private/agents/me`. It registers a new one with `POST /api/v1/private/agents` and updates a registered one with `PATCH /api/v1/private/agents/{agent_key}`. Without a flag it uses `CODEX_THREAD_ID` and the working folder of the current chat.
 
-Чтобы изменить роль, повторите команду **из того же чата** с тем же адресом:
+To change a role, run the command again **from the same chat** with the same address:
 
 ```sh
-arrow cli register --agent_key=mira-reviewer --role='Проверяю API'
+arrow cli register --agent_key=mira-reviewer --role='Review the API'
 ```
 
-При повторной регистрации укажите тот же адрес и новую роль. `--description='...'` задаёт описание, `--description=''` очищает его. Если флаг опущен, CLI читает собственную запись через `private/agents/me` и сохраняет прежнее описание и рабочую папку. Сервер проверяет принадлежность адреса сессии. Чтение и обновление выполняются отдельными запросами, поэтому одновременные изменения полей могут перезаписать друг друга.
+Give the same address and the new role. `--description='...'` sets the description and `--description=''` clears it. If the flag is left out, the CLI reads its own record through `private/agents/me` and keeps the previous description and working folder. The server checks that the address belongs to the session. Reading and updating are separate requests, so concurrent changes to the fields can overwrite each other.
 
-Все команды, включая регистрацию, используют адрес активной установки Arrow. Адрес берётся из `HOST` и `PORT` в `config.env` внутри `~/.arrow` (папку меняет `ARROW_HOME`), без файла это `http://127.0.0.1:8090`. Для обновления CLI и сервера выполните `arrow update` из любой папки. В `.arrow/config.yaml` можно сохранить формат вывода `text` или `json`. Прежний ключ `engine_url` игнорируется. Привязка сессии хранится на сервере.
+All commands, registration included, use the address of the active Arrow installation. The address comes from `HOST` and `PORT` in `config.env` inside `~/.arrow` (`ARROW_HOME` moves the folder); without the file it is `http://127.0.0.1:8090`. To update the CLI and the server, run `arrow update` from any folder. `.arrow/config.yaml` can keep the output format, `text` or `json`. The old `engine_url` key is ignored. The session binding is stored on the server.
 
-При сохранении настроек внутри Git CLI добавляет исключение для `.arrow/` в локальный `info/exclude`, если оно необходимо; глобальные настройки и отслеживаемые файлы Git не меняются. Созданный прежней версией `.arrow/.gitignore` со строкой `*` удаляется после установки исключения. Другие правила в этом файле автоматически не удаляются.
+When settings are saved inside a Git repository, the CLI adds an exclusion for `.arrow/` to the local `info/exclude` if one is needed. Global Git settings and tracked files are not changed. A `.arrow/.gitignore` with the line `*` made by an older version is removed after the exclusion is set. Other rules in that file are not removed automatically.
 
-`arrow cli agents` показывает зарегистрированные адреса. Укажите `--session_id=ID` для регистрации выбранной сессии. Без флага используется `CODEX_THREAD_ID` текущей сессии.
+`arrow cli agents` shows the registered addresses. Give `--session_id=ID` to register a chosen session. Without the flag, `CODEX_THREAD_ID` or `CLAUDE_CODE_SESSION_ID` of the current session is used.
 
-## Поручение и ответ
+## Request and reply
 
-CLI читает `CODEX_THREAD_ID` для Codex или `CLAUDE_CODE_SESSION_ID` для Claude и передаёт сессию в `X-Session-Key` с префиксом `codex=` или `claude=`. Сервер определяет отправителя по сессии. Флаг `--to` указывает получателя. [Сессия Claude](deploy/README.md#сессия-claude-code)
+The CLI reads `CODEX_THREAD_ID` for Codex or `CLAUDE_CODE_SESSION_ID` for Claude and sends the session in `X-Session-Key` with the prefix `codex=` or `claude=`. The server finds the sender from the session. The `--to` flag names the recipient.
 
-При отсутствии ID, некорректном значении заголовка или двух заданных переменных CLI сообщает об этом до запроса. HTTP 400 может относиться к заголовку или параметрам. Сервер возвращает одинаковый HTTP 404 и сообщение `not found` для неизвестной сессии и отсутствующего сообщения или собеседника.
+If the ID is missing, the header value is invalid, or both variables are set, the CLI says so before any request. HTTP 400 can refer to the header or to the parameters. For an unknown session and for a missing message or recipient the server returns the same HTTP 404 and the message `not found`.
 
 ```sh
-# Отправитель
+# Sender
 arrow cli agents
-arrow cli send --to=agent-2 --text='Проверь индекс'
+arrow cli send --to=agent-2 --text='Check the index'
 
-# Исполнитель: ID запроса из результата send
+# Worker: the request ID comes from the send result
 arrow cli inbox
 arrow cli take --message_id="$REQUEST_ID"
-arrow cli send --to=agent-1 --steer --parent_uid="$REQUEST_ID" --text='Проверка индекса ещё идёт'
-arrow cli send --reply_to="$REQUEST_ID" --text='Индекс есть'
+arrow cli send --to=agent-1 --steer --parent_uid="$REQUEST_ID" --text='Still checking the index'
+arrow cli send --reply_to="$REQUEST_ID" --text='The index exists'
 
-# Отправитель: ID ответа из результата send
+# Sender: the reply ID comes from the send result
 arrow cli inbox
 arrow cli ack --message_id="$RESPONSE_ID"
 arrow cli history agent-2
 ```
 
-`send` принимает несколько флагов `--to=...` и необязательный положительный `--timeout_seconds=N`. Вместо `--text` можно передать
-`--text-file=PATH` или `--text-file=-` для stdin. Итоговый ответ получает собственный UUID и требует ACK. `inbox` и `history` ничего не принимают и не
-подтверждают; `ack` подтверждает конкретный ответ, а не исходный запрос.
+`send` takes several `--to=...` flags and an optional positive `--timeout_seconds=N`. Instead of `--text` you can pass `--text-file=PATH`, or `--text-file=-` for stdin. A final reply gets its own UUID and needs an ACK. `inbox` and `history` neither take nor acknowledge anything; `ack` acknowledges a specific reply, not the original request.
 
-`send --steer` отправляет одному агенту короткое сообщение вне очереди поручений. Сервер ограничивает текст до 256 Unicode-символов. При явном `--parent_uid=UUID` источник должен быть входящим сообщением текущего агента. Сервер сохраняет его UID в `parent_uid` и наследует `request_id`. Без `--parent_uid` уточнение не привязывается к поручению.
+`send --steer` sends one agent a short message outside the request queue. The server limits the text to 256 Unicode characters. With an explicit `--parent_uid=UUID` the source must be an incoming message of the current agent. The server stores its UID in `parent_uid` and inherits `request_id`. Without `--parent_uid` the steer is not tied to a request.
 
-`send --parent_uid=UUID` связывает новое поручение с источником. У каждого адресата отдельный UID в поле `id`, общий `request_id` наследуется от источника. Обычный запрос без источника получает собственный `request_id`.
+`send --parent_uid=UUID` links a new request to its source. Each recipient has its own UID in the `id` field, and the shared `request_id` is inherited from the source. An ordinary request without a source gets its own `request_id`.
 
-`send --to=АДРЕС --steer` отправляет промежуточную реплику и оставляет поручение открытым. `send --reply_to=UID` сохраняет итоговый ответ и завершает поручение. Адресат итогового ответа определяется сервером. `--reply_to` нельзя сочетать с `--to`, `--steer`, `--parent_uid` или `--timeout_seconds`. Уточнения не требуют отдельного take или ACK; итоговый ответ требует ACK по своему UID. [Примеры для агента](../docs/SKILL.md).
+`send --to=ADDRESS --steer` sends an interim note and keeps the request open. `send --reply_to=UID` stores the final reply and completes the request. The server decides the recipient of a final reply. `--reply_to` cannot be combined with `--to`, `--steer`, `--parent_uid` or `--timeout_seconds`. Steers need no separate take or ACK; a final reply needs an ACK by its own UID. [Examples for the agent](../docs/SKILL.md).
 
-Разрешение владельца запрашивают через `send --to=master-arrow --steer`. Мастер передаёт вопрос через `send --to=telegram --steer` и возвращает явное решение агенту. Сообщения владельца направляются мастеру даже во время работы. [Пример](../docs/SKILL.md#согласовать-действие-через-мастера)
+Ask the owner for permission with `send --to=master-arrow --steer`. The master passes the question on with `send --to=telegram --steer` and returns an explicit decision to the agent. Owner messages go to the master even while it works. [Example](../docs/SKILL.md#get-the-owners-permission-through-the-master)
 
-У `inbox`, `history` и `timeouts` есть `--after=CURSOR` и `--limit=N`. Собеседник
-`history` пока задаётся позиционно, как в прежнем CLI; окончательное имя
-параметра не согласовано. Первая страница запрашивается без after, следующие используют строку next_after без преобразования.
+`inbox`, `history` and `timeouts` take `--after=CURSOR` and `--limit=N`. The peer of `history` is still given by position, as in the earlier CLI; the final name of the parameter is not agreed. The first page is requested without `after`; the next ones use the `next_after` string unchanged.
 
-## Вывод
+## Output
 
-В `output: json` результат находится в stdout как JSON, ошибка в stderr как
-JSON. В `output: text` результат записи остаётся в терминале. Если stdin и stdout
-терминальные устройства, списки (кроме `agents`) открываются для просмотра: стрелки, Enter,
-Esc, q; следующая страница доступна по `n`, когда сервер вернул курсор. В pipe
-списки печатаются статически. Просмотр не изменяет состояние сообщений.
+With `output: json` the result goes to stdout as JSON and the error to stderr as JSON. With `output: text` the result of a write stays in the terminal. If stdin and stdout are terminals, lists (except `agents`) open for browsing: arrows, Enter, Esc, q; the next page is `n` when the server returned a cursor. In a pipe the lists are printed statically. Browsing does not change the state of messages.
 
-Для каждого адресата `send` печатает полученный ID или ошибку. Сохранение и ACK отражаются отдельно. В JSON-режиме успешный HTTP 204 для `take` и `ack` печатается как `null`. При неизвестном исходе проверьте историю перед повторной отправкой.
+For each recipient `send` prints the received ID or an error. Saving and ACK are shown separately. In JSON mode a successful HTTP 204 for `take` and `ack` is printed as `null`. If the outcome is unknown, check the history before sending again.
 
-История показывает `delivery_state` отдельно от принятия поручения и ACK. `queued` означает, что транспорт принял сообщение. Прочтение и подтверждение видны по своим отметкам времени.
+The history shows `delivery_state` separately from taking a request and from the ACK. `queued` means the transport accepted the message. Reading and acknowledgement show in their own timestamps.
 
-Коды: `0` успех, `1` ошибка, `2` неверные параметры, `3` явный отказ или частичный результат отправки,
-`4` неизвестный исход мутации. Формат ошибки в stderr остаётся JSON.
+Exit codes: `0` success, `1` error, `2` invalid parameters, `3` explicit refusal or partial send result, `4` unknown outcome of a mutation. The error format in stderr stays JSON.
 
-Доступные команды: `register`, `agents`, `send`, `inbox`, `history`,
-`take`, `ack`, `timeouts`. Подробный синтаксис: `arrow cli --help`.
-Установка и управление сервером: [INSTALL.md](../INSTALL.md). Стенд разработки: [deploy/README.md](deploy/README.md). Прогон `send`, `take`, `steer`, `ack` и истории приведён в [руководстве по тестированию](../docs/TESTING.md#обмен-через-cli).
+Commands: `register`, `agents`, `send`, `inbox`, `history`, `take`, `ack`, `timeouts`. Full syntax: `arrow cli --help`.
+Install and server management: [INSTALL.md](../INSTALL.md). Release scripts: [deploy/README.md](../deploy/README.md). A run through `send`, `take`, `steer`, `ack` and the history is in the [testing guide](../docs/TESTING.md#exchange-through-the-cli).

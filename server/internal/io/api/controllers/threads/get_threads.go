@@ -57,7 +57,7 @@ func handleGetThreadsIn(c echo.Context) (threadsRequest, bool, error) {
 
 // GetThreads godoc
 //
-//	@Summary	Найти беседы Codex по рабочей папке
+//	@Summary	Find Codex threads by working folder
 //	@Tags		codex
 //	@Produce	json
 //	@Param		cwd		query		string	true	"Absolute working directory (exact match)"

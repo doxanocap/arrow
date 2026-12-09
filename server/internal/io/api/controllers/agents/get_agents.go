@@ -12,7 +12,7 @@ import (
 
 // GetAgents godoc
 //
-//	@Summary	Получить реестр агентов
+//	@Summary	Get the agent registry
 //	@Tags		agents
 //	@Produce	json
 //	@Success	200	{array}		models.PublicAgent
@@ -31,11 +31,11 @@ func (c *Controller) GetAgents() echo.HandlerFunc {
 
 // GetOwnerAgents godoc
 //
-//	@Summary		Получить полный реестр агентов
-//	@Description	Для окна владельца: harness, description и cwd каждого агента. Ключи сессий не отдаются.
+//	@Summary		Get the full agent registry
+//	@Description	For the owner window: harness, description and cwd of every agent. Session keys are not returned.
 //	@Tags			private
 //	@Produce		json
-//	@Param			X-Session-Key	header		string	true	"Окно владельца: owner=<TOKEN>"
+//	@Param			X-Session-Key	header		string	true	"Owner window: owner=<TOKEN>"
 //	@Success		200				{array}		models.Agent
 //	@Failure		400,403,404,500	{object}	errs.HTTPError
 //	@Router			/api/v1/private/agents [get]

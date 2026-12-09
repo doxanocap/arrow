@@ -44,7 +44,7 @@ func ensureHome(home string) (created bool, err error) {
 	if env := os.Getenv("ARROW_PORT"); env != "" {
 		n, convErr := strconv.Atoi(env)
 		if convErr != nil || n < 1024 || n > 65535 {
-			return false, errors.New("ARROW_PORT должен быть числом от 1024 до 65535")
+			return false, errors.New("ARROW_PORT must be a number from 1024 to 65535")
 		}
 		port = env
 	}
@@ -139,7 +139,7 @@ func launchPath(claude, codex string) []string {
 func installPath() (string, error) {
 	user, err := os.UserHomeDir()
 	if err != nil {
-		return "", errors.New("домашняя папка пользователя не найдена")
+		return "", errors.New("user home folder not found")
 	}
 	return filepath.Join(user, ".local", "bin", "arrow"), nil
 }

@@ -16,10 +16,10 @@ import (
 
 // GetAgent godoc
 //
-//	@Summary	Получить агента
+//	@Summary	Get an agent
 //	@Tags		agents
 //	@Produce	json
-//	@Param		agent_key	path		string	true	"Адрес агента"
+//	@Param		agent_key	path		string	true	"Agent address"
 //	@Success	200			{object}	models.PublicAgent
 //	@Failure	400,404,500	{object}	errs.HTTPError
 //	@Router		/api/v1/agents/{agent_key} [get]
@@ -41,12 +41,12 @@ func (c *Controller) GetAgent() echo.HandlerFunc {
 
 // GetOwnerAgent godoc
 //
-//	@Summary		Получить полные данные агента
-//	@Description	Для окна владельца: harness, description и cwd. Ключ сессии не отдаётся.
+//	@Summary		Get the full data of an agent
+//	@Description	For the owner window: harness, description and cwd. The session key is not returned.
 //	@Tags			private
 //	@Produce		json
-//	@Param			X-Session-Key	header		string	true	"Окно владельца: owner=<TOKEN>"
-//	@Param			agent_key		path		string	true	"Адрес агента"
+//	@Param			X-Session-Key	header		string	true	"Owner window: owner=<TOKEN>"
+//	@Param			agent_key		path		string	true	"Agent address"
 //	@Success		200				{object}	models.Agent
 //	@Failure		400,403,404,500	{object}	errs.HTTPError
 //	@Router			/api/v1/private/agents/{agent_key} [get]
@@ -79,10 +79,10 @@ func isOwner(ctx context.Context) bool {
 
 // GetCurrentAgent godoc
 //
-//	@Summary	Получить текущего агента
+//	@Summary	Get the current agent
 //	@Tags		private
 //	@Produce	json
-//	@Param		X-Session-Key	header		string	true	"Сессия: codex=<session_key> или claude=<UUID>"
+//	@Param		X-Session-Key	header		string	true	"Session: codex=<session_key> or claude=<UUID>"
 //	@Success	200				{object}	models.Agent
 //	@Failure	400,404,500		{object}	errs.HTTPError
 //	@Router		/api/v1/private/agents/me [get]

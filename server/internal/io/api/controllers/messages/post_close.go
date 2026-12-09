@@ -13,10 +13,10 @@ import (
 
 // PostClose godoc
 //
-//	@Summary		Закрыть сообщение без ответа
-//	@Description	Только владелец (owner=<TOKEN>). Ставит responded_at без response_id: поручение больше не блокирует получателя. Уже отвеченное или закрытое даёт 409.
+//	@Summary		Close a message without a response
+//	@Description	Owner only (owner=<TOKEN>). Sets responded_at without response_id: the request no longer blocks the recipient. An already answered or closed message gives 409.
 //	@Tags			private
-//	@Param			X-Session-Key	header	string	true	"owner=<TOKEN установки>"
+//	@Param			X-Session-Key	header	string	true	"owner=<install TOKEN>"
 //	@Param			message_id		path	string	true	"Message ID"
 //	@Success		204
 //	@Failure		400,403,409,500	{object}	errs.HTTPError

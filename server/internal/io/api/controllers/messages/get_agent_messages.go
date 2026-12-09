@@ -15,17 +15,17 @@ import (
 
 // GetMessages godoc
 //
-//	@Summary		Получить сообщения по фильтрам
-//	@Description	Без фильтров отдаёт общую ленту всех агентов: новые первыми, курсор листает к более старым. С фильтрами agent_key, request_id, from или to порядок от старых к новым, как раньше; фильтры можно сочетать. Просмотр не меняет состояние сообщений.
+//	@Summary		Get messages by filters
+//	@Description	Without filters returns the shared feed of all agents, newest first; the cursor pages toward older messages. With the filters agent_key, request_id, from or to the order is oldest first, as before; filters can be combined. Viewing does not change message state.
 //	@Tags			messages
 //	@Produce		json
-//	@Param			agent_key	query		string	false	"Участник сообщения"
-//	@Param			request_id	query		string	false	"UUID цепочки"
-//	@Param			from		query		string	false	"Отправитель"
-//	@Param			to			query		string	false	"Получатель"
-//	@Param			peer		query		string	false	"Участник переписки в обоих направлениях"
-//	@Param			after		query		string	false	"Курсор"
-//	@Param			limit		query		int		false	"Размер страницы"
+//	@Param			agent_key	query		string	false	"Participant of the message"
+//	@Param			request_id	query		string	false	"Chain UUID"
+//	@Param			from		query		string	false	"Sender"
+//	@Param			to			query		string	false	"Recipient"
+//	@Param			peer		query		string	false	"Participant of the conversation in both directions"
+//	@Param			after		query		string	false	"Cursor"
+//	@Param			limit		query		int		false	"Page size"
 //	@Success		200			{object}	models.MessagePage
 //	@Failure		400,404,500	{object}	errs.HTTPError
 //	@Router			/api/v1/messages [get]
