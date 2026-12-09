@@ -37,6 +37,7 @@ func (s *Server) SetupRoutes(
 	private.GET("/agents", a.GetOwnerAgents(), agentContext)
 	private.GET("/agents/me", a.GetCurrentAgent(), agentContext)
 	private.GET("/agents/:agent_key", a.GetOwnerAgent(), agentContext)
+	private.GET("/master-prompt", a.GetMasterPrompt(), agentContext)
 	private.POST("/messages/send", m.PostMessage(), agentContext)
 	private.GET("/messages/inbox", m.GetInbox(), agentContext)
 	private.GET("/messages/history/:agent_key", m.GetHistory(), agentContext)

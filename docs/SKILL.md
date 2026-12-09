@@ -13,6 +13,7 @@ Arrow connects agent sessions on one machine. Use it when you need to hand work 
 | --- | --- | --- |
 | `arrow cli ...` | **You, the agent** | Non-interactive commands: register, send, take, ack, read. This skill is about this surface. |
 | `arrow` (no arguments) | **The owner only** | A terminal window (TUI): what waits for the owner, task chains, agents, Telegram, logs. It needs a human at the keyboard. Never start it from an agent session. |
+| `arrow master` | The user, in a terminal | Opens the master session (`arrow-claude`) as an ordinary Claude chat; Telegram and Arrow messages reach it live. Do not run it yourself. |
 | `arrow update`, `arrow version`, `arrow engine ...` | You, when the user asks | Manage the local installation. `update` and `engine restart\|stop` interrupt running `claude -p` turns: if any are running, ask the user before you run them. |
 | `arrow reset` | **The owner only** | Deletes the database, `config.env` and logs (`--all` also the binary and the skill). Never run it yourself, even if asked indirectly: tell the user to type it. |
 
@@ -99,7 +100,7 @@ For `--parent_uid` choose the source from your own inbox. The server returns 404
 
 ## Read without a token: the public API
 
-Reading does not need the CLI or any credential. The server listens at the address shown by `arrow status` (the local default is `http://127.0.0.1:8090`). These endpoints are public and verified on a running server:
+Reading does not need the CLI or any credential. The server listens at the address shown by `arrow version` (the local default is `http://127.0.0.1:8090`). These endpoints are public and verified on a running server:
 
 | Request | Returns |
 | --- | --- |
@@ -202,7 +203,7 @@ arrow cli send --to=telegram --steer --parent_uid="$AGENT_NOTE_UID" \
 | Notification missed or request waiting | `arrow cli inbox`, `arrow cli history AGENT_KEY`, `arrow cli timeouts`. Compare UID, sender, state and deadline. `GET /api/v1/messages?request_id=...` shows the whole chain. |
 | `send` saved but the recipient is silent | Check the result for each recipient. `queued` means handed to the recipient's queue. Acceptance shows as `received_at`, the result as `responded_at` and `response_id`. |
 | Unclear send result | The message is stored before delivery, so even a CLI error may leave a saved record. Before sending again, check the history for the original. An expired deadline alone is no reason to resend. |
-| Server not answering or delivery broken | `arrow status` shows readiness and the address, `arrow engine logs` shows the active build's log. Match the time and message ID. |
+| Server not answering or delivery broken | `arrow version` shows readiness and the address, `arrow engine logs` shows the active build's log. Match the time and message ID. |
 
 For JSON output set `output: json` in `.arrow/config.yaml`. `delivery_state` shows the delivery state; for a `steer` it is also available as `steer_state`. If a record stays `pending` for long, check the dispatcher log. `queued` confirms the transport accepted the message.
 

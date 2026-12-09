@@ -31,6 +31,41 @@ func (m *Agent) FromEntity(a entity.Agent) Agent {
 
 type Agents []Agent
 
+// OwnerAgent is the agent as the owner's window sees it. SessionID lets the
+// owner resume the agent's session; the public and session APIs never return it.
+type OwnerAgent struct {
+	Key         types.AgentKey `json:"agent_key" swaggertype:"string" example:"agent-1"`
+	Role        string         `json:"role"`
+	Description string         `json:"description"`
+	Harness     types.Harness  `json:"harness" swaggertype:"string" enums:"codex,claude,system"`
+	CWD         *types.CWD     `json:"cwd"`
+	SessionID   *string        `json:"session_id" extensions:"x-nullable"`
+}
+
+func (m *OwnerAgent) FromEntity(a entity.Agent) OwnerAgent {
+	return OwnerAgent{
+		Key:         a.Key(),
+		Role:        a.Role(),
+		Description: a.Description(),
+		Harness:     a.Harness(),
+		CWD:         a.CWD(),
+		SessionID:   a.Session(),
+	}
+}
+
+type OwnerAgents []OwnerAgent
+
+func (m *OwnerAgents) FromEntity(agents []entity.Agent) OwnerAgents {
+	return lo.Map(agents, func(agent entity.Agent, _ int) OwnerAgent {
+		return new(OwnerAgent).FromEntity(agent)
+	})
+}
+
+// MasterPrompt is the instruction a built-in master session starts with.
+type MasterPrompt struct {
+	Prompt string `json:"prompt"`
+}
+
 type PublicAgent struct {
 	Key  types.AgentKey `json:"agent_key" swaggertype:"string"`
 	Role string         `json:"role"`

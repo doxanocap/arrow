@@ -16,6 +16,7 @@ const manageHelp = `Manage the installed Arrow:
   arrow version [--json]          version, server, clients, reason for a failure
   arrow reset [--yes] [--all]     reset; the owner only
   arrow engine start|stop|restart|logs|status
+  arrow master [--yes]            open the master session (arrow-claude) in this terminal
   arrow engine serve              run the server in this process (how launchd starts it)
 
 State folder: ~/.arrow; ARROW_HOME overrides it.
@@ -30,12 +31,14 @@ func runManage(ctx context.Context, args []string, in io.Reader, out, diag io.Wr
 	switch args[0] {
 	case "update":
 		return true, runUpdate(ctx, args[1:], in, out, diag)
-	case "version", "status": // status stays as a hidden alias of version
+	case "version":
 		return true, runVersion(ctx, args[1:], out, diag)
 	case "reset":
 		return true, runReset(ctx, args[1:], in, out, diag)
 	case "engine":
 		return true, runEngine(ctx, args[1:], in, out, diag)
+	case "master":
+		return true, runMaster(ctx, args[1:], in, out, diag)
 	}
 	return false, 0
 }

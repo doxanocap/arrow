@@ -18,7 +18,7 @@ master:
 
     Example body of a permission request for Telegram:
 
-    **Project:** Arrow<br>**Requested by:** `server-arrow`<br><br>May I run `arrow status` once on the local stand?<br><br>Answer with Reply: "allow" or "deny".
+    **Project:** Arrow<br>**Requested by:** `server-arrow`<br><br>May I run `arrow version` once on the local stand?<br><br>Answer with Reply: "allow" or "deny".
 
     Start with the answer to the question. If the answer holds several thoughts, split them into short paragraphs with explicit line breaks. A short one-thought answer can be a single paragraph. Highlight the main point in **bold**, use *italics* for a short caveat, and format commands, file names and paths as `code`. Use a bulleted list for facts and a numbered list for sequential steps.
 

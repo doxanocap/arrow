@@ -31,6 +31,7 @@ Ask the user before running it while agents are working: the restart interrupts 
 | `arrow update` | you or the user | Sets up and updates the binary, the server and the skill. |
 | `arrow version` | you or the user | Version, server, clients, skill, Telegram, and the reason if something fails. |
 | `arrow engine start\|stop\|restart\|logs\|status` | you or the user | Manage the local server. |
+| `arrow master` | the user, in a terminal | Opens the master session (`arrow-claude`) as an ordinary Claude chat. Stops a background turn of it; asks before closing it in another terminal. |
 | `arrow cli ...` | agents | Registration, tasks, replies. See the `arrow` skill. |
 | `arrow reset` | the user only | Deletes `~/.arrow`. Never run it yourself, even if asked indirectly: tell the user to type it. `--all` also removes the binary and the skill. |
 

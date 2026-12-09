@@ -151,7 +151,7 @@ func (a *App) Serve(ctx context.Context) error {
 	messageWorker := worker.NewWorker(cfg.TimeoutChecker.Interval, jobs...)
 
 	server := httpapi.NewServer(cfg.App.Host, cfg.App.Port).SetupRoutes(
-		agentcontroller.New(agentService),
+		agentcontroller.New(agentService).WithMasterPrompt(a.template.Master.InstructionPrompt),
 		messagecontroller.New(messageService),
 		statuscontroller.New(status.NewService(agentService, messageWorker, cfg.Telegram)),
 		providerService,

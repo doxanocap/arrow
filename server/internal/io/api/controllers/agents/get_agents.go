@@ -32,11 +32,11 @@ func (c *Controller) GetAgents() echo.HandlerFunc {
 // GetOwnerAgents godoc
 //
 //	@Summary		Get the full agent registry
-//	@Description	For the owner window: harness, description and cwd of every agent. Session keys are not returned.
+//	@Description	For the owner window: harness, description, cwd and session_id of every agent.
 //	@Tags			private
 //	@Produce		json
 //	@Param			X-Session-Key	header		string	true	"Owner window: owner=<TOKEN>"
-//	@Success		200				{array}		models.Agent
+//	@Success		200				{array}		models.OwnerAgent
 //	@Failure		400,403,404,500	{object}	errs.HTTPError
 //	@Router			/api/v1/private/agents [get]
 func (c *Controller) GetOwnerAgents() echo.HandlerFunc {
@@ -51,6 +51,6 @@ func (c *Controller) GetOwnerAgents() echo.HandlerFunc {
 			return errtrace.Wrap(err)
 		}
 
-		return ectx.JSON(http.StatusOK, new(models.Agents).FromEntity(agents))
+		return ectx.JSON(http.StatusOK, new(models.OwnerAgents).FromEntity(agents))
 	}
 }

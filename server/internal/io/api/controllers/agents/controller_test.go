@@ -176,10 +176,12 @@ func TestOwnerAgentsHTTP(t *testing.T) {
 		{"the owner reads an agent", user, "/agents/reviewer", http.StatusOK},
 		{"an agent session cannot read the list", newTenv(t).service.agent, "/agents", http.StatusForbidden},
 		{"an agent session cannot read a card", newTenv(t).service.agent, "/agents/reviewer", http.StatusForbidden},
+		{"the owner reads the master prompt", user, "/master-prompt", http.StatusOK},
+		{"an agent session cannot read the master prompt", newTenv(t).service.agent, "/master-prompt", http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newTenv(t)
-			controller := agents.New(env.service)
+			controller := agents.New(env.service).WithMasterPrompt("master text")
 			router := echo.New()
 			router.Use(middleware.RequestIDMW(), middleware.ErrorMW(), func(next echo.HandlerFunc) echo.HandlerFunc {
 				return func(ectx echo.Context) error {
@@ -191,6 +193,7 @@ func TestOwnerAgentsHTTP(t *testing.T) {
 			router.HTTPErrorHandler = func(error, echo.Context) {}
 			router.GET("/agents", controller.GetOwnerAgents())
 			router.GET("/agents/:agent_key", controller.GetOwnerAgent())
+			router.GET("/master-prompt", controller.GetMasterPrompt())
 
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil)
 			response := httptest.NewRecorder()
@@ -199,8 +202,12 @@ func TestOwnerAgentsHTTP(t *testing.T) {
 			if response.Code != tc.status {
 				t.Fatalf("HTTP = %d, want %d: %s", response.Code, tc.status, response.Body)
 			}
-			if tc.status == http.StatusOK && !strings.Contains(response.Body.String(), `"harness"`) {
-				t.Fatalf("response has no harness: %s", response.Body)
+			want := `"session_id"`
+			if tc.path == "/master-prompt" {
+				want = `"prompt":"master text"`
+			}
+			if tc.status == http.StatusOK && !strings.Contains(response.Body.String(), want) {
+				t.Fatalf("response has no %s: %s", want, response.Body)
 			}
 		})
 	}

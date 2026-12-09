@@ -74,6 +74,10 @@ func (c *Client) OwnerAgents(ctx context.Context) (Result, error) {
 	return c.agentRequest(ctx, http.MethodGet, apiPrefix+"/private/agents", nil, nil, http.StatusOK)
 }
 
+func (c *Client) MasterPrompt(ctx context.Context) (Result, error) {
+	return c.request(ctx, http.MethodGet, apiPrefix+"/private/master-prompt", nil, nil, http.StatusOK, false)
+}
+
 func (c *Client) CurrentAgent(ctx context.Context) (Result, error) {
 	return c.agentRequest(ctx, http.MethodGet, apiPrefix+"/private/agents/me", nil, nil, http.StatusOK)
 }

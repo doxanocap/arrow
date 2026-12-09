@@ -42,12 +42,12 @@ func (c *Controller) GetAgent() echo.HandlerFunc {
 // GetOwnerAgent godoc
 //
 //	@Summary		Get the full data of an agent
-//	@Description	For the owner window: harness, description and cwd. The session key is not returned.
+//	@Description	For the owner window: harness, description, cwd and session_id.
 //	@Tags			private
 //	@Produce		json
 //	@Param			X-Session-Key	header		string	true	"Owner window: owner=<TOKEN>"
 //	@Param			agent_key		path		string	true	"Agent address"
-//	@Success		200				{object}	models.Agent
+//	@Success		200				{object}	models.OwnerAgent
 //	@Failure		400,403,404,500	{object}	errs.HTTPError
 //	@Router			/api/v1/private/agents/{agent_key} [get]
 func (c *Controller) GetOwnerAgent() echo.HandlerFunc {
@@ -67,7 +67,26 @@ func (c *Controller) GetOwnerAgent() echo.HandlerFunc {
 			return errtrace.Wrap(err)
 		}
 
-		return ectx.JSON(http.StatusOK, new(models.Agent).FromEntity(agent))
+		return ectx.JSON(http.StatusOK, new(models.OwnerAgent).FromEntity(agent))
+	}
+}
+
+// GetMasterPrompt godoc
+//
+//	@Summary		Get the master instruction
+//	@Description	For the owner window: the instruction a built-in master session starts with, the same text a headless session receives. A new interactive session should start with it.
+//	@Tags			private
+//	@Produce		json
+//	@Param			X-Session-Key	header		string	true	"Owner window: owner=<TOKEN>"
+//	@Success		200				{object}	models.MasterPrompt
+//	@Failure		400,403,404,500	{object}	errs.HTTPError
+//	@Router			/api/v1/private/master-prompt [get]
+func (c *Controller) GetMasterPrompt() echo.HandlerFunc {
+	return func(ectx echo.Context) error {
+		if !isOwner(ectx.Request().Context()) {
+			return errs.ErrForbidden()
+		}
+		return ectx.JSON(http.StatusOK, models.MasterPrompt{Prompt: c.masterPrompt})
 	}
 }
 

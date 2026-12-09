@@ -4,7 +4,7 @@
 
 The working history holds three separate pieces of evidence:
 
-- An agent got permission for one `arrow status`, returned the result, and the master set the ACK. The first approval came as a separate request.
+- An agent got permission for one `arrow version`, returned the result, and the master set the ACK. The first approval came as a separate request.
 - In another approval, the owner's Reply arrived as a `steer` with the `parent_uid` of the original note.
 - Telegram accepted the corrected text with explicit paragraphs. How the last reply looks on a phone, and the refusal branch, are still to be checked separately.
 

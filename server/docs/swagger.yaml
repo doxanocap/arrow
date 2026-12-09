@@ -139,6 +139,11 @@ definitions:
       job:
         type: string
     type: object
+  models.MasterPrompt:
+    properties:
+      prompt:
+        type: string
+    type: object
   models.Message:
     properties:
       ack_at:
@@ -198,6 +203,27 @@ definitions:
         type: array
       next_after:
         type: string
+    type: object
+  models.OwnerAgent:
+    properties:
+      agent_key:
+        example: agent-1
+        type: string
+      cwd:
+        $ref: '#/definitions/types.CWD'
+      description:
+        type: string
+      harness:
+        enum:
+        - codex
+        - claude
+        - system
+        type: string
+      role:
+        type: string
+      session_id:
+        type: string
+        x-nullable: true
     type: object
   models.PublicAgent:
     properties:
@@ -383,8 +409,8 @@ paths:
       - messages
   /api/v1/private/agents:
     get:
-      description: 'For the owner window: harness, description and cwd of every agent.
-        Session keys are not returned.'
+      description: 'For the owner window: harness, description, cwd and session_id
+        of every agent.'
       parameters:
       - description: 'Owner window: owner=<TOKEN>'
         in: header
@@ -398,7 +424,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/models.Agent'
+              $ref: '#/definitions/models.OwnerAgent'
             type: array
         "400":
           description: Bad Request
@@ -461,8 +487,7 @@ paths:
       - private
   /api/v1/private/agents/{agent_key}:
     get:
-      description: 'For the owner window: harness, description and cwd. The session
-        key is not returned.'
+      description: 'For the owner window: harness, description, cwd and session_id.'
       parameters:
       - description: 'Owner window: owner=<TOKEN>'
         in: header
@@ -480,7 +505,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/models.Agent'
+            $ref: '#/definitions/models.OwnerAgent'
         "400":
           description: Bad Request
           schema:
@@ -574,6 +599,43 @@ paths:
           schema:
             $ref: '#/definitions/errs.HTTPError'
       summary: Get the current agent
+      tags:
+      - private
+  /api/v1/private/master-prompt:
+    get:
+      description: 'For the owner window: the instruction a built-in master session
+        starts with, the same text a headless session receives. A new interactive
+        session should start with it.'
+      parameters:
+      - description: 'Owner window: owner=<TOKEN>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MasterPrompt'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Get the master instruction
       tags:
       - private
   /api/v1/private/messages/{message_id}/ack:

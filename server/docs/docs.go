@@ -173,7 +173,7 @@ const docTemplate = `{
         },
         "/api/v1/private/agents": {
             "get": {
-                "description": "For the owner window: harness, description and cwd of every agent. Session keys are not returned.",
+                "description": "For the owner window: harness, description, cwd and session_id of every agent.",
                 "produces": [
                     "application/json"
                 ],
@@ -196,7 +196,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/models.Agent"
+                                "$ref": "#/definitions/models.OwnerAgent"
                             }
                         }
                     },
@@ -331,7 +331,7 @@ const docTemplate = `{
         },
         "/api/v1/private/agents/{agent_key}": {
             "get": {
-                "description": "For the owner window: harness, description and cwd. The session key is not returned.",
+                "description": "For the owner window: harness, description, cwd and session_id.",
                 "produces": [
                     "application/json"
                 ],
@@ -359,7 +359,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/models.Agent"
+                            "$ref": "#/definitions/models.OwnerAgent"
                         }
                     },
                     "400": {
@@ -439,6 +439,59 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private/master-prompt": {
+            "get": {
+                "description": "For the owner window: the instruction a built-in master session starts with, the same text a headless session receives. A new interactive session should start with it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Get the master instruction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Owner window: owner=\u003cTOKEN\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.MasterPrompt"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/errs.HTTPError"
                         }
@@ -1207,6 +1260,14 @@ const docTemplate = `{
                 }
             }
         },
+        "models.MasterPrompt": {
+            "type": "object",
+            "properties": {
+                "prompt": {
+                    "type": "string"
+                }
+            }
+        },
         "models.Message": {
             "type": "object",
             "properties": {
@@ -1291,6 +1352,36 @@ const docTemplate = `{
                 },
                 "next_after": {
                     "type": "string"
+                }
+            }
+        },
+        "models.OwnerAgent": {
+            "type": "object",
+            "properties": {
+                "agent_key": {
+                    "type": "string",
+                    "example": "agent-1"
+                },
+                "cwd": {
+                    "$ref": "#/definitions/types.CWD"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "harness": {
+                    "type": "string",
+                    "enum": [
+                        "codex",
+                        "claude",
+                        "system"
+                    ]
+                },
+                "role": {
+                    "type": "string"
+                },
+                "session_id": {
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
