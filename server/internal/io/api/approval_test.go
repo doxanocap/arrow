@@ -291,10 +291,7 @@ func newApprovalFlow(t *testing.T, decision string) approvalFlow {
 	t.Helper()
 
 	dir := t.TempDir()
-	t.Setenv("DEPLOY_STATE", dir)
-	t.Setenv("TEMPLATES_PATH", filepath.Join("..", "..", "..", "templates.yaml"))
-
-	template, err := templates.InitTemplate()
+	template, err := templates.Load("")
 	if err != nil {
 		t.Fatalf("load Arrow templates: %v", err)
 	}
@@ -320,7 +317,7 @@ func newApprovalFlow(t *testing.T, decision string) approvalFlow {
 
 	repo := sqliterepo.New(pool)
 	codex := &approvalCodex{}
-	agentService := agents.NewService(&repo, map[types.Harness]agentcontracts.SessionClient{types.HarnessCodex: codex})
+	agentService := agents.NewService(&repo, map[types.Harness]agentcontracts.SessionClient{types.HarnessCodex: codex}).WithStateDir(dir)
 	agentService.PrepareBuiltins(t.Context())
 	if err := agentService.BuiltinErr(types.CodexAgentKey); err != nil {
 		t.Fatalf("prepare arrow-codex: %v", err)

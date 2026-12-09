@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"context"
 	"net/http"
 
 	"braces.dev/errtrace"
@@ -36,6 +37,44 @@ func (c *Controller) GetAgent() echo.HandlerFunc {
 
 		return ectx.JSON(http.StatusOK, new(models.PublicAgent).FromEntity(agent))
 	}
+}
+
+// GetOwnerAgent godoc
+//
+//	@Summary		Получить полные данные агента
+//	@Description	Для окна владельца: harness, description и cwd. Ключ сессии не отдаётся.
+//	@Tags			private
+//	@Produce		json
+//	@Param			X-Session-Key	header		string	true	"Окно владельца: owner=<TOKEN>"
+//	@Param			agent_key		path		string	true	"Адрес агента"
+//	@Success		200				{object}	models.Agent
+//	@Failure		400,403,404,500	{object}	errs.HTTPError
+//	@Router			/api/v1/private/agents/{agent_key} [get]
+func (c *Controller) GetOwnerAgent() echo.HandlerFunc {
+	return func(ectx echo.Context) error {
+		ctx := ectx.Request().Context()
+		if !isOwner(ctx) {
+			return errs.ErrForbidden()
+		}
+
+		key, err := types.ParseAgentKey(ectx.Param("agent_key"))
+		if err != nil {
+			return errs.ErrBadRequest().WithPrivateErrs(err)
+		}
+
+		agent, err := c.service.Get(ctx, dto.AgentFilter{Key: &key})
+		if err != nil {
+			return errtrace.Wrap(err)
+		}
+
+		return ectx.JSON(http.StatusOK, new(models.Agent).FromEntity(agent))
+	}
+}
+
+// isOwner reports whether the caller is the owner's window: AgentContext maps
+// owner=<TOKEN> to the user agent, which no session header can reach.
+func isOwner(ctx context.Context) bool {
+	return ctxkey.Agent(ctx).Key() == types.UserAgentKey
 }
 
 // GetCurrentAgent godoc

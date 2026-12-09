@@ -8,34 +8,46 @@ import (
 	"time"
 
 	"github.com/doxanocap/arrow/cli/internal/clients/engine"
+	"github.com/doxanocap/arrow/cli/internal/clients/engine/types"
 )
 
-// The owner writes as user from the window and as telegram from the phone, so
-// the owner's Home lists the whole team's traffic, not one mailbox.
+// The owner writes as user from the window and as telegram from the phone.
 const (
 	ownerAgentKey    = "user"
 	telegramAgentKey = "telegram"
-	teamRecent       = 12
 )
 
 func isOwnerKey(key string) bool { return key == ownerAgentKey || key == telegramAgentKey }
 
-func (w *workspace) teamView() bool { return w.mailbox == ownerAgentKey }
-
-// readFeed reads the latest team messages from one feed page, and what was
-// sent to the owner's phone; the owner's own mailbox is the regular history.
+// readFeed reads the latest team traffic and what was sent to the owner's phone.
+// The feed comes newest first and is kept in the order it happened.
 func (w *workspace) readFeed(ctx context.Context) {
-	result, err := w.client.Feed(ctx, engine.Page{Limit: teamRecent})
-	if err == nil {
-		var page engine.MessagePage
-		if err = json.Unmarshal(result.Body, &page); err == nil {
-			w.feed = page.Messages
+	w.feed, w.phone = nil, nil
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	page := engine.Page{Limit: 200}
+	seen := make(map[string]bool)
+	var feed []engine.Message
+	for len(feed) < feedLimit {
+		result, err := w.client.Feed(ctx, page)
+		var part engine.MessagePage
+		if err == nil {
+			err = json.Unmarshal(result.Body, &part)
 		}
+		if err != nil {
+			w.historyError = workspaceError(err)
+			return
+		}
+		feed = append(feed, part.Messages...)
+		if part.Next == "" || seen[part.Next] {
+			break
+		}
+		seen[part.Next] = true
+		page.After = part.Next
 	}
-	if err != nil {
-		w.historyError = workspaceError(err)
-		return
-	}
+	slices.Reverse(feed)
+	w.feed = feed
 
 	phone, err := readWorkspacePages(ctx, func(ctx context.Context, page engine.Page) (engine.Result, error) {
 		return w.client.MessagesTo(ctx, telegramAgentKey, page)
@@ -47,9 +59,14 @@ func (w *workspace) readFeed(ctx context.Context) {
 	w.phone = phone
 }
 
-// teamItems lists what waits for the owner, as user or telegram, then the
-// latest messages of the whole team.
-func (w *workspace) teamItems() []homeItem {
+// homeItem is one message that waits for the owner; reason says what it waits for.
+type homeItem struct {
+	message engine.Message
+	reason  string
+}
+
+// waitingItems lists what waits for the owner, as user or telegram, newest first.
+func (w *workspace) waitingItems() []homeItem {
 	now := time.Now()
 	var items []homeItem
 	seen := make(map[string]bool)
@@ -59,38 +76,155 @@ func (w *workspace) teamItems() []homeItem {
 			if !isOwnerKey(owner) {
 				owner = messageSender(m)
 			}
+			if !isOwnerKey(owner) {
+				continue
+			}
 			reason := waitingReason(m, owner, now)
 			// Telegram does not acknowledge; a reply that reached the phone needs nothing more.
 			if owner == telegramAgentKey && reason == "ждёт ACK" {
 				reason = ""
 			}
 			if reason != "" && !seen[m.ID] {
-				items = append(items, homeItem{peer: teamRoute(m), message: m, reason: reason})
+				items = append(items, homeItem{message: m, reason: reason})
 				seen[m.ID] = true
 			}
 		}
 	}
 	slices.SortFunc(items, func(a, b homeItem) int { return strings.Compare(sentAt(b.message), sentAt(a.message)) })
-
-	for _, m := range w.feed {
-		if !seen[m.ID] {
-			items = append(items, homeItem{peer: teamRoute(m), message: m})
-		}
-	}
 	return items
 }
 
-func (w *workspace) teamWaiting() int {
-	return len(slices.DeleteFunc(w.teamItems(), func(item homeItem) bool { return item.reason == "" }))
+func (w *workspace) waitingCount() int { return len(w.waitingItems()) }
+
+func waitingReason(m engine.Message, mailbox string, now time.Time) string {
+	incoming := m.To == mailbox
+	switch {
+	case incoming && m.Type == types.MessageRequest && m.RespondedAt == nil && m.ReceivedAt == nil:
+		return "ждёт принятия"
+	case incoming && m.Type == types.MessageRequest && m.RespondedAt == nil:
+		return "ждёт итога"
+	case incoming && m.Type == types.MessageResponse && m.AckAt == nil:
+		return "ждёт ACK"
+	case incoming:
+		return ""
+	case m.Type == types.MessageRequest && m.RespondedAt == nil && m.TimeoutAt != nil:
+		if deadline, err := time.Parse(time.RFC3339Nano, *m.TimeoutAt); err == nil && !deadline.After(now) {
+			return "просрочено"
+		}
+	}
+	// An unknown outcome asks nothing of the owner: Claude deliveries report it
+	// even when the message arrived. A rejection is worth a resend until the
+	// receiver shows it got the message anyway.
+	if m.DeliveryState != nil && *m.DeliveryState == "rejected" && m.ReceivedAt == nil && m.AckAt == nil {
+		return "доставка отклонена"
+	}
+	return ""
+}
+
+// requestRoot is one request as the owner follows it: the first message of a
+// chain and when anything in the chain last happened.
+type requestRoot struct {
+	id      string
+	root    engine.Message
+	latest  string
+	members int
+}
+
+// requestRoots lists the requests of the loaded feed, the most recently active first.
+func (w *workspace) requestRoots() []requestRoot {
+	byID := make(map[string]*requestRoot)
+	var order []string
+	for _, m := range w.feed {
+		if m.RequestID == nil || *m.RequestID == "" {
+			continue
+		}
+		id := *m.RequestID
+		r, ok := byID[id]
+		if !ok {
+			r = &requestRoot{id: id, root: m}
+			byID[id] = r
+			order = append(order, id)
+		}
+		// The root has no parent; a chain cut by the feed limit keeps its oldest message.
+		if m.ParentUID == nil && m.Type == types.MessageRequest {
+			r.root = m
+		}
+		r.latest = max(r.latest, sentAt(m))
+		r.members++
+	}
+	roots := make([]requestRoot, 0, len(order))
+	for _, id := range order {
+		roots = append(roots, *byID[id])
+	}
+	slices.SortStableFunc(roots, func(a, b requestRoot) int { return strings.Compare(b.latest, a.latest) })
+	return roots
+}
+
+// selectedChain is the selected request as a tree, in the order it happened.
+func (w *workspace) selectedChain() []chainRow {
+	if w.requestID == "" {
+		return nil
+	}
+	var rows []engine.Message
+	for _, m := range w.feed {
+		if m.RequestID != nil && *m.RequestID == w.requestID {
+			rows = append(rows, m)
+		}
+	}
+	return chainRows(rows)
+}
+
+// agentMail is the selected agent's incoming or outgoing mail, newest first.
+func (w *workspace) agentMail() []engine.Message {
+	var rows []engine.Message
+	for i := len(w.feed) - 1; i >= 0; i-- {
+		m := w.feed[i]
+		if (w.mailOut && messageSender(m) == w.agentKey) || (!w.mailOut && m.To == w.agentKey) {
+			rows = append(rows, m)
+		}
+	}
+	return rows
+}
+
+// requestState names where a request stands, with the colour of that state.
+func requestState(m engine.Message, now time.Time) (string, string) {
+	switch {
+	case m.AckAt != nil:
+		return "подтверждено", inkDim
+	case m.RespondedAt != nil:
+		return "есть итог", inkDone
+	case m.TimeoutAt != nil && expired(*m.TimeoutAt, now):
+		return "просрочено", inkError
+	case m.ReceivedAt != nil:
+		return "в работе", inkWorking
+	default:
+		return "ждёт принятия", inkWaiting
+	}
+}
+
+// messageState names one chain node's state for the detail column.
+func messageState(m engine.Message, now time.Time) (string, string) {
+	switch m.Type {
+	case types.MessageSteer:
+		return "записка", inkDim
+	case types.MessageResponse:
+		if m.AckAt != nil {
+			return "итог · подтверждён", inkDim
+		}
+		return "итог · ждёт ACK", inkDone
+	default:
+		return requestState(m, now)
+	}
+}
+
+func expired(at string, now time.Time) bool {
+	deadline, err := time.Parse(time.RFC3339Nano, at)
+	return err == nil && !deadline.After(now)
 }
 
 // previewText drops the Telegram markup that would show as raw symbols in a row.
 func previewText(text string) string {
 	return oneLine(strings.NewReplacer("<br>", " ", "**", "", "__", "").Replace(text))
-}
-
-func teamRoute(m engine.Message) string {
-	return messageSender(m) + " → " + m.To
 }
 
 // sentAt normalizes the timestamp so that string order is time order.

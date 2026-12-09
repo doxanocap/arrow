@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -21,15 +19,11 @@ const (
 	logTailLines = 300
 )
 
-// systemState is read from the active release files, not through the launcher:
-// the launcher takes the stand lock and would block a concurrent update.
+// systemState is read from this binary and the Arrow home, not through
+// update or engine commands: those take a lock and would block a concurrent update.
 type systemState struct {
-	release     string
 	builtAt     string
 	revision    string
-	dirty       bool
-	cliSHA      string
-	cliMatch    *bool
 	statusErr   string
 	logs        []logLine
 	logErr      string
@@ -46,26 +40,16 @@ type logLine struct {
 	attrs map[string]string
 }
 
-type releaseManifest struct {
-	Source struct {
-		Revision string `json:"git_revision"`
-		Dirty    bool   `json:"dirty"`
-	} `json:"source"`
-	BuiltAt   string `json:"built_at"`
-	Artifacts []struct {
-		Path string `json:"path"`
-		SHA  string `json:"sha256"`
-	} `json:"artifacts"`
-}
-
 func (w *workspace) readSystem(ctx context.Context, full bool) {
 	s := &w.system
 	s.statusErr, s.logErr = "", ""
-	if err := s.readRelease(); err != nil {
+	s.builtAt, s.revision = clientBuilt, clientCommit
+	home, err := arrowHome()
+	if err != nil {
 		s.statusErr = err.Error()
 	} else {
 		s.logs, s.logErr = nil, ""
-		if lines, err := readLogTail(filepath.Join(s.release, "engine.log")); err != nil {
+		if lines, err := readLogTail(filepath.Join(home, "logs", "engine.log")); err != nil {
 			s.logErr = "Журнал сервера недоступен: " + oneLine(err.Error())
 		} else {
 			s.logs = lines
@@ -85,55 +69,6 @@ func (w *workspace) readSystem(ctx context.Context, full bool) {
 			s.timeouts = page.Messages
 		}
 	}
-}
-
-func (s *systemState) readRelease() error {
-	if sourceRoot == "" {
-		return errors.New("Сборка без checkout: статус стенда недоступен.")
-	}
-	var current struct {
-		Release string `json:"release"`
-	}
-	data, err := os.ReadFile(filepath.Join(sourceRoot, "cli", "deploy", ".local", "current.json"))
-	if err != nil || json.Unmarshal(data, &current) != nil || current.Release == "" {
-		return errors.New("Активная сборка не найдена. Выполните arrow update.")
-	}
-	s.release = current.Release
-
-	var manifest releaseManifest
-	data, err = os.ReadFile(filepath.Join(current.Release, "manifest.json"))
-	if err != nil || json.Unmarshal(data, &manifest) != nil {
-		return errors.New("Описание сборки недоступно.")
-	}
-	s.builtAt, s.revision, s.dirty = manifest.BuiltAt, manifest.Source.Revision, manifest.Source.Dirty
-	if s.cliSHA == "" {
-		s.cliSHA = executableSHA()
-	}
-	s.cliMatch = nil
-	for _, artifact := range manifest.Artifacts {
-		if strings.HasSuffix(artifact.Path, "/bin/arrow") && s.cliSHA != "" {
-			match := artifact.SHA == s.cliSHA
-			s.cliMatch = &match
-		}
-	}
-	return nil
-}
-
-func executableSHA() string {
-	path, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return ""
-	}
-	return hex.EncodeToString(h.Sum(nil))
 }
 
 func readLogTail(path string) ([]logLine, error) {

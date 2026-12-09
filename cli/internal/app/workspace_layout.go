@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"hash/fnv"
 	"io"
 	"os"
 	"strings"
@@ -17,27 +18,63 @@ type workspaceView struct {
 	color  bool
 }
 
-// Accent and selection follow the Arrow palette: petal #C8F05C on violet #472F7F.
+// The Volt theme of the Arrow design: blue #304BFF acts, volt #D7FF3F marks
+// where the owner is. 256-colour codes keep the theme in every terminal.
 const (
 	inkTitle     = "1"
 	inkMuted     = "2"
 	inkAccent    = "1;38;5;191"
-	inkSelection = "1;97;48;5;54"
-	inkNotice    = "33"
-	inkGood      = "32"
-	inkError     = "31"
+	inkAction    = "1;38;5;191"
+	inkTab       = "1;38;5;16;48;5;191"
+	inkSelection = "1;97;48;5;27"
+	inkDim       = "38;5;245"
+	inkWaiting   = "38;5;221"
+	inkWorking   = "38;5;111"
+	inkDone      = "38;5;121"
+	inkNotice    = "38;5;221"
+	inkGood      = "38;5;121"
+	inkError     = "38;5;203"
 )
 
+// agentInks give every agent a stable colour; the owner is always volt.
+var agentInks = []string{"38;5;111", "38;5;121", "38;5;221", "38;5;141", "38;5;81", "38;5;216"}
+
 func (v workspaceView) paint(style, text string) string {
-	if !v.color {
+	if !v.color || style == "" {
 		return text
 	}
 	return "\x1b[" + style + "m" + text + "\x1b[0m"
 }
 
+// agentInk colours an agent name the same way on every screen.
+func agentInk(key string) string {
+	if isOwnerKey(key) {
+		return inkAccent
+	}
+	h := fnv.New32a()
+	h.Write([]byte(key))
+	return agentInks[h.Sum32()%uint32(len(agentInks))]
+}
+
+// agentLabel names the owner as the reader sees them: user is the window, telegram the phone.
+func agentLabel(key string) string {
+	switch key {
+	case ownerAgentKey:
+		return "ты"
+	case telegramAgentKey:
+		return "ты · тел."
+	default:
+		return key
+	}
+}
+
+func (v workspaceView) agent(key string, width int) string {
+	return v.paint(agentInk(key), fitText(agentLabel(key), width))
+}
+
 func columns(r rune) int {
 	switch {
-	case unicode.Is(unicode.Mn, r), unicode.Is(unicode.Me, r), r == '\u200d':
+	case unicode.Is(unicode.Mn, r), unicode.Is(unicode.Me, r), r == '‍':
 		return 0
 	case unicode.In(r, unicode.Han, unicode.Hangul, unicode.Hiragana, unicode.Katakana),
 		r >= 0xff01 && r <= 0xff60, r >= 0x1f300 && r <= 0x1faff:
@@ -53,6 +90,29 @@ func textColumns(s string) int {
 		n += columns(r)
 	}
 	return n
+}
+
+// visibleColumns measures a painted row: escape sequences take no cells.
+func visibleColumns(s string) int {
+	n := 0
+	escape := false
+	for _, r := range s {
+		switch {
+		case escape:
+			if r >= 0x40 && r <= 0x7e && r != '[' {
+				escape = false
+			}
+		case r == 0x1b:
+			escape = true
+		default:
+			n += columns(r)
+		}
+	}
+	return n
+}
+
+func padVisible(s string, width int) string {
+	return s + strings.Repeat(" ", max(0, width-visibleColumns(s)))
 }
 
 func fitText(s string, width int) string {
@@ -106,160 +166,221 @@ func flowText(s string, width int) []string {
 	return lines
 }
 
-func (v workspaceView) rule() string { return v.paint(inkMuted, strings.Repeat("─", v.width)) }
-func (v workspaceView) section(title string) string {
-	title = fitText(title, v.width-3)
-	return v.paint(inkTitle, title) + " " + v.paint(inkMuted, strings.Repeat("─", max(0, v.width-textColumns(title)-1)))
+func (v workspaceView) rule(width int) string { return v.paint(inkMuted, strings.Repeat("─", width)) }
+
+func (v workspaceView) section(title string, width int) string {
+	title = fitText(title, width-3)
+	return v.paint(inkTitle, title) + " " + v.paint(inkMuted, strings.Repeat("─", max(0, width-textColumns(title)-1)))
 }
 
-func (w *workspace) pane(v workspaceView) workspacePane {
-	var p workspacePane
-	switch w.screen {
-	case screenChat:
-		p = v.chatPane(w)
-	case screenChain:
-		p = v.chainPane(w)
-	case screenAgents:
-		p = v.agentsPane(w)
-	case screenSystem:
-		p = v.systemPane(w)
-	case screenHelp:
-		p = v.helpPane()
-	case screenTelegram:
-		p = v.telegramPane(w)
-	default:
-		p = v.homePane(w)
+// workspaceColumn is one scrollable list; selStart..selEnd stays in view.
+type workspaceColumn struct {
+	rows     []string
+	selStart int
+	selEnd   int
+	top      *int
+}
+
+func newColumn(top *int) workspaceColumn {
+	return workspaceColumn{selStart: -1, selEnd: -1, top: top}
+}
+
+func (c *workspaceColumn) add(rows ...string) { c.rows = append(c.rows, rows...) }
+
+// mark keeps the rows added since start in view.
+func (c *workspaceColumn) mark(start int) {
+	c.selStart, c.selEnd = start, len(c.rows)-1
+}
+
+// window returns room rows around the selection, scrolling as little as possible.
+func (c workspaceColumn) window(room int) []string {
+	top := 0
+	if c.top != nil {
+		top = *c.top
 	}
-	if w.directoryError != "" && w.screen != screenSystem && w.screen != screenHelp {
-		p.rows = append([]string{v.paint(inkError, fitText("Сервер недоступен: "+w.directoryError, v.width)), ""}, p.rows...)
-		p.selStart, p.selEnd = p.selStart+2, p.selEnd+2
-		if p.selStart < 2 {
-			p.selStart, p.selEnd = -1, -1
+	if len(c.rows) <= room {
+		top = 0
+	} else {
+		if c.selStart >= 0 {
+			top = min(top, c.selStart)
+			top = max(top, c.selEnd-room+1)
+			if c.selEnd-c.selStart+1 > room {
+				top = c.selStart
+			}
 		}
+		top = max(0, min(top, len(c.rows)-room))
 	}
-	switch {
-	case w.form != nil:
-		p = v.formPane(w)
-	case w.paletteOpen():
-		p = v.palettePane(w, p)
+	if c.top != nil {
+		*c.top = top
 	}
-	return p
+	end := min(len(c.rows), top+room)
+	rows := make([]string, room)
+	copy(rows, c.rows[top:end])
+	return rows
 }
 
-// draw renders a header, the screen body, a notice, the input line and at most three hints.
+// workspaceBody is a tab's content: one column, or a list and its detail side by side.
+type workspaceBody struct {
+	left      workspaceColumn
+	right     workspaceColumn
+	split     bool
+	leftWidth int
+	// focusRight shows the detail alone when the terminal is too narrow for both.
+	focusRight bool
+}
+
+// workspaceHint is one key in the footer; the main action is painted as a button.
+type workspaceHint struct {
+	key   string
+	label string
+	main  bool
+}
+
+const splitMinWidth = 72
+
+// draw renders the tab bar, the body, a notice and the footer.
 func (w *workspace) draw(out io.Writer, width, height int) {
 	_, noColor := os.LookupEnv("NO_COLOR")
 	view := workspaceView{width: max(4, width-2), color: !noColor && os.Getenv("TERM") != "dumb"}
-	// Header, rule, rule, input and hints; a short terminal keeps header, input and hints.
-	compact := height < 10
-	chrome := 5
-	if compact {
-		chrome = 3
-	}
+	chrome := 4
 	if w.notice != "" {
 		chrome++
 	}
 	room := max(1, height-chrome)
 	view.height = room
 	w.bodyPage = room
+	w.narrow = view.width < splitMinWidth
 
-	p := w.pane(view)
-	header := w.header(view, p)
-	body := w.visibleRows(p, room)
-
-	lines := []string{header}
-	if !compact {
-		lines = append(lines, view.rule())
-	}
-	for i := 0; i < room; i++ {
-		row := ""
-		if i < len(body) {
-			row = body[i]
-		}
-		lines = append(lines, row)
-	}
+	body, hints := w.body(view)
+	lines := []string{w.tabBar(view), view.rule(view.width)}
+	lines = append(lines, view.compose(body, room)...)
 	if w.notice != "" {
 		lines = append(lines, view.paint(inkNotice, fitText(w.notice, view.width)))
 	}
-	if !compact {
-		lines = append(lines, view.rule())
-	}
-	lines = append(lines, w.inputLine(view), view.hints(p.hints))
+	lines = append(lines, view.rule(view.width), view.footer(hints))
 	lines = lines[:min(len(lines), height)]
 
 	fmt.Fprint(out, "\x1b[H "+strings.Join(lines, "\x1b[K\r\n ")+"\x1b[K\x1b[J")
 }
 
-func (w *workspace) header(v workspaceView, p workspacePane) string {
-	right, ink := "● сервер работает", inkGood
+// compose lays out one column or two with a divider; a narrow terminal shows the focused one.
+func (v workspaceView) compose(body workspaceBody, room int) []string {
+	if !body.split {
+		return body.left.window(room)
+	}
+	if v.width < splitMinWidth {
+		if body.focusRight {
+			return body.right.window(room)
+		}
+		return body.left.window(room)
+	}
+	left := body.left.window(room)
+	right := body.right.window(room)
+	rows := make([]string, room)
+	divider := v.paint(inkMuted, "│")
+	for i := range rows {
+		rows[i] = padVisible(left[i], body.leftWidth) + " " + divider + " " + right[i]
+	}
+	return rows
+}
+
+// splitWidths returns the list and detail widths of a two-column tab.
+func (v workspaceView) splitWidths(list int) (int, int) {
+	if v.width < splitMinWidth {
+		return v.width, v.width
+	}
+	list = min(list, v.width/2)
+	return list, v.width - list - 3
+}
+
+// tabBar shows the four tabs, the active one on volt, and how many items wait.
+func (w *workspace) tabBar(v workspaceView) string {
+	var parts []string
+	for i, title := range tabTitles {
+		if workspaceTab(i) == w.tab {
+			parts = append(parts, v.paint(inkTab, " "+title+" "))
+		} else {
+			parts = append(parts, v.paint(inkDim, " "+title+" "))
+		}
+	}
+	tabs := strings.Join(parts, " ")
+
+	right, ink := "● сервер", inkGood
 	switch {
 	case w.directoryError != "":
 		right, ink = "● сервер недоступен", inkError
-	case p.right != "":
-		right, ink = p.right, p.rightInk
-	default:
-		if count := w.waitingCount(); count > 0 {
-			right, ink = fmt.Sprintf("%d ждут ответа", count), inkNotice
-		}
+	case w.waitingCount() > 0:
+		right, ink = fmt.Sprintf("● ждут тебя: %d", w.waitingCount()), inkWaiting
 	}
-	right = fitText(right, v.width/2)
-	title := fitText(p.title, v.width-textColumns(right)-2)
-	gap := strings.Repeat(" ", max(1, v.width-textColumns(title)-textColumns(right)))
-	return v.paint(inkTitle, title) + gap + v.paint(ink, right)
+	if visibleColumns(tabs)+textColumns(right)+2 > v.width {
+		return tabs
+	}
+	return padVisible(tabs, v.width-textColumns(right)) + v.paint(ink, right)
 }
 
-// visibleRows keeps the selected range in view; a chat without a selection shows its end.
-func (w *workspace) visibleRows(p workspacePane, room int) []string {
-	if len(p.rows) <= room {
-		w.listTop = 0
-		return p.rows
-	}
-	top := w.listTop
-	switch {
-	case p.selStart >= 0:
-		top = min(top, p.selStart)
-		top = max(top, p.selEnd-room+1)
-		if p.selEnd-p.selStart+1 > room {
-			top = p.selStart
+func (v workspaceView) footer(hints []workspaceHint) string {
+	var parts []string
+	for _, hint := range hints {
+		if hint.main {
+			parts = append(parts, v.paint(inkAction, hint.key+" "+hint.label))
+		} else {
+			parts = append(parts, v.paint(inkMuted, hint.key+" "+hint.label))
 		}
-	case p.bottom:
-		top = len(p.rows) - room
-	default:
-		top = min(w.scroll, len(p.rows)-room)
-		w.scroll = top
 	}
-	top = max(0, min(top, len(p.rows)-room))
-	w.listTop = top
-	return p.rows[top : top+room]
+	row := strings.Join(parts, v.paint(inkMuted, " · "))
+	if visibleColumns(row) > v.width {
+		// Drop trailing hints rather than cut a key in half.
+		for len(parts) > 1 && visibleColumns(row) > v.width {
+			parts = parts[:len(parts)-1]
+			row = strings.Join(parts, v.paint(inkMuted, " · "))
+		}
+	}
+	return row
 }
 
-func (w *workspace) inputLine(v workspaceView) string {
-	if w.form != nil {
-		return v.paint(inkMuted, fitText("Форма открыта: заполните поля выше", v.width))
+// itemRow aligns a name column, a text column and a right meta column within width.
+func (v workspaceView) itemRow(selected bool, width int, name string, nameWidth int, nameInk, text, meta, metaInk string) string {
+	inner := width - 2
+	nameWidth = min(nameWidth, inner)
+	meta = fitText(meta, inner/2)
+	metaWidth := textColumns(meta)
+	textWidth := inner - nameWidth - 2
+	if metaWidth > 0 {
+		textWidth -= metaWidth + 2
 	}
-	prompt := v.paint(inkAccent, "› ")
-	if w.input == "" {
-		placeholder := "Напишите / чтобы найти агента или действие"
-		if w.tokenInput() {
-			placeholder = "Вставьте токен бота"
-		}
-		if w.screen == screenChat {
-			placeholder = "Только просмотр · / для команд"
-			if w.canAct() {
-				placeholder = "Написать " + w.peer + " или / для команд"
-			}
-		}
-		return prompt + v.paint(inkMuted, fitText(placeholder, v.width-2)) + "▏"
+	name = padRight(fitText(name, nameWidth), nameWidth)
+	body := ""
+	if textWidth >= 6 {
+		body = "  " + padRight(fitText(text, textWidth), textWidth)
 	}
-	text := strings.ReplaceAll(cleanTerminal(w.input), "\n", " ↵ ")
-	if w.tokenInput() {
-		text = strings.Repeat("•", min(utf8.RuneCountInString(w.input), 24))
+	gap := strings.Repeat(" ", max(0, inner-nameWidth-textColumns(body)-metaWidth))
+	if selected {
+		return v.paint(inkSelection, "› "+name+body+gap+meta)
 	}
-	return prompt + fitTail(text, v.width-3) + "▏"
+	return "  " + v.paint(nameInk, name) + body + gap + v.paint(metaInk, meta)
 }
 
-func (v workspaceView) hints(hints []string) string {
-	return "  " + v.paint(inkMuted, fitText(strings.Join(hints[:min(3, len(hints))], " · "), v.width-2))
+func (v workspaceView) field(label, value string, width int) []string {
+	if value == "" {
+		value = "—"
+	}
+	prefix := label + "  "
+	if width < textColumns(prefix)+12 {
+		return append([]string{v.paint(inkMuted, fitText(label, width))}, flowText(value, width)...)
+	}
+	rows := flowText(value, width-textColumns(prefix))
+	rows[0] = v.paint(inkMuted, prefix) + rows[0]
+	for i := 1; i < len(rows); i++ {
+		rows[i] = strings.Repeat(" ", textColumns(prefix)) + rows[i]
+	}
+	return rows
+}
+
+func (v workspaceView) paintAll(ink string, rows []string) []string {
+	for i, row := range rows {
+		rows[i] = v.paint(ink, row)
+	}
+	return rows
 }
 
 // fitTail keeps the end of the text, where the cursor is.
@@ -276,4 +397,28 @@ func fitTail(s string, width int) string {
 		}
 	}
 	return s
+}
+
+// joinParts joins the non-empty parts with a middle dot.
+func joinParts(parts ...string) string {
+	var kept []string
+	for _, part := range parts {
+		if strings.TrimSpace(part) != "" {
+			kept = append(kept, part)
+		}
+	}
+	return strings.Join(kept, " · ")
+}
+
+// lowerFirst lowercases only the first letter, keeping terms such as ACK.
+func lowerFirst(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	if r == utf8.RuneError || (size < len(s) && unicode.IsUpper([]rune(s[size:])[0])) {
+		return s
+	}
+	return string(unicode.ToLower(r)) + s[size:]
+}
+
+func padRight(s string, width int) string {
+	return s + strings.Repeat(" ", max(0, width-textColumns(s)))
 }

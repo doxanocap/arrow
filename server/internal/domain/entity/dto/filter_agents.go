@@ -11,6 +11,8 @@ type AgentFilter struct {
 }
 
 type AgentUpdate struct {
+	// Key renames the agent; messages and inbox keep their links by agents.id.
+	Key *types.AgentKey
 	Role *string
 	Description *string
 	Harness *types.Harness

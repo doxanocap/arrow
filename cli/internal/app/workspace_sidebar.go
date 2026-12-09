@@ -99,6 +99,9 @@ func workspacePaste(reader *bufio.Reader) (string, bool) {
 	}
 }
 
+// Letter keys also work in the Russian layout: the same physical key gives т, р, у, й.
+var workspaceKeys = map[rune]rune{'т': 'n', 'р': 'h', 'у': 'e', 'й': 'q', 'Т': 'n', 'Р': 'h', 'У': 'e', 'Й': 'q'}
+
 // handle applies one event and reports whether the window should close.
 func (w *workspace) handle(ctx context.Context, event workspaceEvent) bool {
 	switch {
@@ -110,7 +113,7 @@ func (w *workspace) handle(ctx context.Context, event workspaceEvent) bool {
 		w.insertText(event.paste)
 		return false
 	case event.sequence != "":
-		w.control(event.sequence)
+		w.control(ctx, event.sequence)
 		return false
 	}
 
@@ -118,118 +121,148 @@ func (w *workspace) handle(ctx context.Context, event workspaceEvent) bool {
 	if key == 3 {
 		return true
 	}
-	if w.form != nil {
+	switch {
+	case w.onboard != nil:
+		w.onboardingKey(ctx, key)
+		return false
+	case w.form != nil:
 		w.editForm(ctx, key)
 		return false
+	case w.tokenInput():
+		w.tokenKey(ctx, key)
+		return false
 	}
+
 	w.notice = ""
+	if mapped, ok := workspaceKeys[key]; ok {
+		key = mapped
+	}
 	switch key {
 	case 27:
-		if w.input != "" {
-			w.input, w.paletteIndex = "", 0
-		} else {
-			w.back(ctx)
-		}
-	case '\r':
-		w.submit(ctx)
-	case '\n':
-		if w.input != "" && !w.paletteOpen() {
-			w.insertText("\n")
-		} else {
-			w.submit(ctx)
-		}
+		w.back(ctx)
+	case '\r', '\n':
+		w.enter(ctx)
 	case '\t':
-		if w.paletteOpen() {
-			w.paletteIndex++
+		w.toggle()
+	case 'n':
+		w.openForm('n')
+	case 'e':
+		if w.tab == tabAgents {
+			w.openForm('a')
 		}
+	case 'h', '?':
+		w.openTab(ctx, tabSettings)
+		w.section = sectionHelp
+	case 'q':
+		return true
+	}
+	return false
+}
+
+func (w *workspace) onboardingKey(ctx context.Context, key rune) {
+	switch key {
+	case '\r', '\n':
+		w.onboardingNext(ctx)
+	case 27:
+		w.onboardingLater(ctx)
+	}
+}
+
+// tokenKey edits the hidden bot token on the Telegram step.
+func (w *workspace) tokenKey(ctx context.Context, key rune) {
+	switch key {
+	case 27:
+		w.back(ctx)
+	case '\r', '\n':
+		w.telegramSubmit(ctx)
 	case 127, 8:
 		_, size := utf8.DecodeLastRuneInString(w.input)
 		w.input = w.input[:len(w.input)-size]
-		w.paletteIndex = 0
 	case 21:
-		w.input, w.paletteIndex = "", 0
-	case '?':
-		if w.input == "" && w.screen != screenChat && !w.tokenInput() {
-			w.open(ctx, screenHelp)
-			return false
-		}
-		w.insertText(string(key))
+		w.input = ""
 	default:
 		if unicode.IsPrint(key) {
 			w.insertText(string(key))
 		}
 	}
-	return w.quit
 }
 
+// insertText fills the form field in focus or the bot token; elsewhere typing does nothing.
 func (w *workspace) insertText(text string) {
-	if w.form != nil {
-		w.form.fields[w.form.index].insert(text)
-		return
-	}
-	if !strings.HasPrefix(w.input+text, "/") && w.screen != screenChat {
-		text = oneLine(text)
-	}
-	if len(w.input)+len(text) <= maxWorkspaceInput {
-		w.input += text
-		w.paletteIndex = 0
-	}
-}
-
-// paletteOpen reports whether typed text searches commands instead of composing a message.
-func (w *workspace) paletteOpen() bool {
-	return strings.HasPrefix(w.input, "/") || (w.input != "" && w.screen != screenChat && !w.tokenInput())
-}
-
-func (w *workspace) paletteQuery() string {
-	return strings.TrimSpace(strings.TrimPrefix(w.input, "/"))
-}
-
-func (w *workspace) submit(ctx context.Context) {
 	switch {
-	case w.tokenInput() || (w.screen == screenTelegram && w.input == ""):
-		w.telegramSubmit(ctx)
-	case w.paletteOpen():
-		entries := w.filteredPalette()
-		if len(entries) == 0 {
-			w.notice = "Ничего не найдено. / справка покажет возможности."
+	case w.form != nil:
+		w.form.fields[w.form.index].insert(text)
+	case w.tokenInput():
+		text = strings.TrimSpace(oneLine(text))
+		if len(w.input)+len(text) <= maxWorkspaceInput {
+			w.input += text
+		}
+	}
+}
+
+// enter runs the one main action the footer names for the current place.
+func (w *workspace) enter(ctx context.Context) {
+	switch w.tab {
+	case tabHome:
+		items := w.waitingItems()
+		if len(items) > 0 {
+			w.openRequest(ctx, items[clampIndex(w.homeIndex, len(items))].message)
+		}
+	case tabRequests:
+		if !w.chainFocus {
+			if len(w.requestRoots()) > 0 {
+				w.chainFocus, w.chainIndex = true, 0
+			}
 			return
 		}
-		entry := entries[clampIndex(w.paletteIndex, len(entries))]
-		w.input, w.paletteIndex = "", 0
-		entry.run(ctx)
-	case w.input != "":
-		w.sendInput(ctx)
-	default:
-		w.openSelection(ctx)
+		switch w.mainAction() {
+		case "принять":
+			w.markMessage(ctx, "take")
+		case "ответить":
+			w.openForm('y')
+		case "подтвердить":
+			w.markMessage(ctx, "ack")
+		}
+	case tabAgents:
+		if !w.mailFocus {
+			if len(w.agents) > 0 {
+				w.mailFocus, w.mailIndex = true, 0
+			}
+			return
+		}
+		mail := w.agentMail()
+		if len(mail) > 0 {
+			w.openRequest(ctx, mail[clampIndex(w.mailIndex, len(mail))])
+		}
+	case tabSettings:
+		if w.narrow && !w.settingsFocus && !w.telegram.busy() {
+			w.settingsFocus = true
+			return
+		}
+		switch w.section {
+		case sectionServer:
+			w.restartFromSettings(ctx)
+		case sectionTelegram:
+			w.telegramSubmit(ctx)
+		case sectionLogs:
+			w.settingsFocus = true
+		}
 	}
 }
 
-func (w *workspace) openSelection(ctx context.Context) {
-	switch w.screen {
-	case screenHome:
-		items := w.homeEntries()
-		if len(items) == 0 {
-			break
-		}
-		item := items[clampIndex(w.homeIndex, len(items))]
-		if w.teamView() {
-			w.openChain(ctx, item.message)
-		} else {
-			w.openChat(item.peer, item.message.ID)
-		}
-	case screenChat:
-		if m, ok := w.selectedMessage(); ok {
-			w.openChain(ctx, m)
-		}
-	case screenAgents:
-		if len(w.agents) > 0 {
-			w.openMailbox(ctx, w.agents[clampIndex(w.agentIndex, len(w.agents))].ID)
-		}
+// toggle switches incoming and outgoing mail, or the journal's error filter.
+func (w *workspace) toggle() {
+	switch {
+	case w.tab == tabAgents:
+		w.mailOut = !w.mailOut
+		w.mailIndex, w.mailTop = 0, 0
+	case w.tab == tabSettings && w.section == sectionLogs:
+		w.system.errorsOnly = !w.system.errorsOnly
+		w.scroll = 0
 	}
 }
 
-func (w *workspace) control(sequence string) {
+func (w *workspace) control(ctx context.Context, sequence string) {
 	if w.form != nil {
 		switch sequence {
 		case "A":
@@ -239,30 +272,25 @@ func (w *workspace) control(sequence string) {
 		}
 		return
 	}
+	if w.onboard != nil {
+		return
+	}
 	switch sequence {
 	case "A":
 		w.move(-1)
 	case "B":
 		w.move(1)
+	case "C":
+		w.switchTab(ctx, 1)
+	case "D":
+		w.switchTab(ctx, -1)
 	case "5~":
 		w.move(-max(1, w.bodyPage/2))
 	case "6~":
 		w.move(max(1, w.bodyPage/2))
-	case "Z":
-		if w.paletteOpen() {
-			w.paletteIndex--
-		}
 	default:
 		w.mouse(sequence)
 	}
-}
-
-func (w *workspace) move(delta int) {
-	if w.paletteOpen() {
-		w.paletteIndex = clampIndex(w.paletteIndex+delta, len(w.filteredPalette()))
-		return
-	}
-	w.navigate(delta)
 }
 
 // mouse handles only the wheel; selection stays on the keyboard path.

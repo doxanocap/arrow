@@ -22,7 +22,3 @@ type Telegram struct {
 	Status   string `yaml:"status"`
 	Response string `yaml:"response"`
 }
-
-type source struct {
-	Path string `envconfig:"TEMPLATES_PATH" required:"true"`
-}

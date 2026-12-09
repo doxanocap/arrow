@@ -38,7 +38,7 @@ func (s *Service) prepareBuiltin(ctx context.Context, key types.AgentKey) error 
 	if err != nil {
 		return errtrace.Wrap(err)
 	}
-	cwd, err := config.MasterCWD()
+	cwd, err := config.MasterCWD(s.stateDir)
 	if err != nil {
 		return errtrace.Wrap(err)
 	}

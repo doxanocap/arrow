@@ -2,7 +2,6 @@
 OUTPUT ?= $(CURDIR)/bin/arrow-dev
 ARGS ?=
 APP_PKG := github.com/doxanocap/arrow/cli/internal/app
-SOURCE_ROOT := $(abspath ..)
 VERSION ?= dev
 OVERLAY ?=
 
@@ -12,7 +11,7 @@ help:
 build:
 	mkdir -p "$(dir $(OUTPUT))"
 	@set -eu; tmp=$$(mktemp "$(OUTPUT).XXXXXX"); trap 'rm -f "$$tmp"' EXIT; \
-	go build $(if $(OVERLAY),-overlay "$(OVERLAY)") -ldflags "-X '$(APP_PKG).sourceRoot=$(SOURCE_ROOT)' -X '$(APP_PKG).clientVersion=$(VERSION)'" -o "$$tmp" ./cmd/arrow; \
+	go build $(if $(OVERLAY),-overlay "$(OVERLAY)") -ldflags "-X '$(APP_PKG).clientVersion=$(VERSION)'" -o "$$tmp" ./cmd/arrow; \
 	chmod 700 "$$tmp"; mv -f "$$tmp" "$(OUTPUT)"
 run:
 	"$(HOME)/.local/bin/arrow" $(ARGS)

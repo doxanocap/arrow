@@ -165,6 +165,60 @@
             }
         },
         "/api/v1/private/agents": {
+            "get": {
+                "description": "Для окна владельца: harness, description и cwd каждого агента. Ключи сессий не отдаются.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Получить полный реестр агентов",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Окно владельца: owner=\u003cTOKEN\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/models.Agent"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            },
             "post": {
                 "description": "Создаёт агента для сессии, которая ещё не зарегистрирована. Повторная регистрация ключа или сессии возвращает 409; изменение — PATCH /api/v1/private/agents/{agent_key}. Адреса user, telegram, master-arrow, arrow-codex и arrow-claude зарезервированы.",
                 "consumes": [
@@ -269,8 +323,66 @@
             }
         },
         "/api/v1/private/agents/{agent_key}": {
+            "get": {
+                "description": "Для окна владельца: harness, description и cwd. Ключ сессии не отдаётся.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "private"
+                ],
+                "summary": "Получить полные данные агента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Окно владельца: owner=\u003cTOKEN\u003e",
+                        "name": "X-Session-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Адрес агента",
+                        "name": "agent_key",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Agent"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            },
             "patch": {
-                "description": "Меняет переданные поля агента. harness и session_id передаются вместе: так агент, включая master-arrow, переводится на другую сессию.",
+                "description": "Меняет переданные поля агента. agent_key переименовывает агента с сохранением истории; зарезервированные адреса (user, telegram, master-arrow, arrow-codex, arrow-claude) не переименовываются и не занимаются, занятый адрес даёт 409. harness и session_id передаются вместе: так агент, включая master-arrow, переводится на другую сессию.",
                 "consumes": [
                     "application/json"
                 ],
@@ -929,6 +1041,10 @@
         "agents.updateAgentReq": {
             "type": "object",
             "properties": {
+                "agent_key": {
+                    "type": "string",
+                    "example": "reviewer"
+                },
                 "cwd": {
                     "$ref": "#/definitions/types.CWD"
                 },

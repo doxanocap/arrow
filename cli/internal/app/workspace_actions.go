@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
@@ -13,13 +14,15 @@ import (
 	"github.com/doxanocap/arrow/cli/internal/clients/engine/types"
 )
 
+// workspaceForm is drawn over the tab: n is a new request, y a reply, a an agent edit.
 type workspaceForm struct {
-	kind     rune
-	title    string
-	fields   []workspaceField
-	index    int
-	parentID string
-	replyTo  string
+	kind      rune
+	title     string
+	fields    []workspaceField
+	index     int
+	replyTo   string
+	replyText string
+	agent     engine.Agent
 }
 
 type workspaceField struct {
@@ -31,79 +34,52 @@ type workspaceField struct {
 func (w *workspace) openForm(key rune) {
 	w.notice = ""
 	switch key {
-	case 'e':
-		if w.session.id == "" || w.session.harness == ownerHarness {
-			w.notice = "Свою запись агент меняет из своего чата: arrow cli register."
+	case 'a':
+		if len(w.agents) == 0 {
 			return
 		}
-		w.form = &workspaceForm{kind: key, title: "Моя регистрация", fields: []workspaceField{
-			{label: "Адрес", value: w.self.ID},
-			{label: "Роль", value: w.self.Role},
-			{label: "Описание", value: w.self.Description},
-		}}
-	case 'E':
-		w.form = &workspaceForm{kind: key, title: "Регистрация по ID сессии", fields: []workspaceField{
-			{label: "Провайдер · codex или claude", value: "claude"},
-			{label: "ID сессии"},
-			{label: "Рабочая папка · абсолютный путь"},
-			{label: "Адрес"},
-			{label: "Роль"},
-			{label: "Описание"},
-		}}
+		agent := w.agents[clampIndex(w.agentIndex, len(w.agents))]
+		cwd := ""
+		if agent.CWD != nil {
+			cwd = *agent.CWD
+		}
+		fields := []workspaceField{
+			{label: labelAddress, value: agent.ID},
+			{label: labelRole, value: agent.Role},
+			{label: labelDescription, value: agent.Description},
+			{label: labelFolder, value: cwd},
+		}
+		// Built-in agents, the master, user and telegram keep their address.
+		if reservedAgentKey(agent.ID) {
+			fields = fields[1:]
+		}
+		w.form = &workspaceForm{kind: key, title: "Изменить " + agent.ID, agent: agent, fields: fields}
+	case 'y':
+		m, _ := w.selectedMessage()
+		if !w.canReply(m) {
+			w.notice = "Ответить можно на своё принятое поручение."
+			return
+		}
+		w.form = &workspaceForm{kind: key, title: "Итог для " + agentLabel(messageSender(m)), replyTo: m.ID, replyText: m.Text,
+			fields: []workspaceField{{label: "Текст", multiline: true}}}
 	default:
 		if !w.canAct() {
-			w.notice = "Откройте ящик своей зарегистрированной сессии."
+			w.notice = "Писать может только владелец: окно не получило его сессию."
 			return
 		}
-		w.form = w.messageForm(key)
-	}
-}
-
-func (w *workspace) messageForm(key rune) *workspaceForm {
-	message, _ := w.selectedMessage()
-	peer := w.peer
-	if peer == "" && message.ID != "" {
-		peer = messagePeer(message, w.mailbox)
-	}
-
-	form := workspaceForm{kind: key}
-	switch key {
-	case 'y':
-		if !w.canReply(message) {
-			w.notice = "Итог доступен для своего принятого поручения."
-			return nil
+		peer := ""
+		if w.tab == tabAgents && len(w.agents) > 0 && !isOwnerKey(w.agentKey) {
+			peer = w.agentKey
 		}
-		form.title, form.replyTo = "Итог для "+messageSender(message), message.ID
-	case 's', 'g':
-		if key == 'g' && !w.isIncoming(message) {
-			w.notice = "Для делегирования выберите входящее сообщение."
-			return nil
+		w.form = &workspaceForm{kind: 'n', title: "Новое поручение", fields: []workspaceField{
+			{label: "Кому · через запятую", value: peer},
+			{label: "Срок в секундах · по желанию"},
+			{label: "Текст", multiline: true},
+		}}
+		if peer != "" {
+			w.form.index = 2
 		}
-		if w.isIncoming(message) {
-			form.parentID = message.ID
-		}
-		if key == 's' {
-			form.title = "Короткая заметка · до 256 символов"
-		} else {
-			form.title, peer = "Делегировать поручение", ""
-		}
-	default:
-		form.title = "Новое поручение"
 	}
-
-	if key != 'y' {
-		label := "Кому"
-		if key != 's' {
-			label += " · через запятую"
-		}
-		form.fields = append(form.fields, workspaceField{label: label, value: peer})
-	}
-	if key == 'n' || key == 'g' {
-		form.fields = append(form.fields, workspaceField{label: "Срок в секундах · по желанию"})
-	}
-	form.fields = append(form.fields, workspaceField{label: "Текст", multiline: true})
-
-	return &form
 }
 
 func (w *workspace) isIncoming(m engine.Message) bool {
@@ -192,9 +168,8 @@ func (f *workspaceField) insert(text string) {
 
 func (w *workspace) submitForm(ctx context.Context) {
 	form := w.form
-	switch form.kind {
-	case 'e', 'E':
-		w.saveRegistration(ctx, form)
+	if form.kind == 'a' {
+		w.saveAgent(ctx, form)
 		return
 	}
 
@@ -243,18 +218,10 @@ func (form *workspaceForm) sendCommand() (command, error) {
 		}
 		args = append(args, "--to="+peer)
 	}
-	if form.parentID != "" {
-		args = append(args, "--parent_uid="+form.parentID)
-	}
 	if strings.TrimSpace(body) == "" {
 		return command{}, fmt.Errorf("Введите текст.")
 	}
-	if form.kind == 's' {
-		if len(peers) != 1 || utf8.RuneCountInString(body) > 256 {
-			return command{}, fmt.Errorf("Для заметки нужен один адрес и до 256 символов.")
-		}
-		args = append(args, "--steer")
-	} else if timeout := strings.TrimSpace(form.fields[1].value); timeout != "" {
+	if timeout := strings.TrimSpace(form.fields[1].value); timeout != "" {
 		if seconds, err := strconv.ParseInt(timeout, 10, 64); err != nil || seconds <= 0 {
 			return command{}, fmt.Errorf("Укажите положительное число секунд.")
 		}
@@ -264,69 +231,94 @@ func (form *workspaceForm) sendCommand() (command, error) {
 	return parseCommand(args, nil)
 }
 
-func (w *workspace) saveRegistration(ctx context.Context, form *workspaceForm) {
-	fields := form.fields
-	identity := w.session
-	var cwd *string
-	if form.kind == 'E' {
-		identity = sessionIdentity{
-			harness: strings.TrimSpace(fields[0].value),
-			id:      strings.TrimSpace(fields[1].value),
-		}
-		if identity.harness != "codex" && identity.harness != "claude" {
-			w.notice = "Выберите провайдера codex или claude."
-			return
-		}
-		if _, problem := identity.header(); problem != nil || (identity.harness == "claude" && !isClaudeUUID(identity.id)) {
-			w.notice = "Укажите корректный ID выбранной сессии."
-			return
-		}
-		dir, problem := sessionDir(fields[2].value)
-		if problem != nil {
-			w.notice = problem.Message
-			return
-		}
-		cwd = &dir
-		fields = fields[3:]
-	}
+const (
+	labelAddress     = "Адрес"
+	labelRole        = "Роль"
+	labelDescription = "Описание"
+	labelFolder      = "Папка"
+)
 
-	key, role := strings.TrimSpace(fields[0].value), strings.TrimSpace(fields[1].value)
-	if key == "" || role == "" {
-		w.notice = "Укажите адрес и роль."
+// reservedAgentKey lists the addresses the engine never renames.
+func reservedAgentKey(key string) bool {
+	switch key {
+	case ownerAgentKey, telegramAgentKey, "master-arrow", "arrow-codex", "arrow-claude":
+		return true
+	}
+	return false
+}
+
+func (f *workspaceForm) value(label string) (string, bool) {
+	for _, field := range f.fields {
+		if field.label == label {
+			return strings.TrimSpace(field.value), true
+		}
+	}
+	return "", false
+}
+
+// saveAgent sends only the fields the owner changed. The engine validates the
+// address (409 when taken) and the folder; the form checks only what it can.
+func (w *workspace) saveAgent(ctx context.Context, form *workspaceForm) {
+	agent := form.agent
+	var request engine.UpdateAgentRequest
+	changed := false
+
+	if address, ok := form.value(labelAddress); ok && address != agent.ID {
+		if address == "" {
+			w.notice = "Укажите адрес."
+			return
+		}
+		request.Key, changed = &address, true
+	}
+	if role, ok := form.value(labelRole); ok {
+		if role == "" {
+			w.notice = "Укажите роль."
+			return
+		}
+		if role != agent.Role {
+			request.Role, changed = &role, true
+		}
+	}
+	if description, ok := form.value(labelDescription); ok && description != agent.Description {
+		request.Description, changed = &description, true
+	}
+	if folder, ok := form.value(labelFolder); ok {
+		current := ""
+		if agent.CWD != nil {
+			current = *agent.CWD
+		}
+		switch {
+		case folder == current:
+		case folder == "":
+			w.notice = "Папку нельзя очистить: укажите другую или верните прежнюю."
+			return
+		case !filepath.IsAbs(folder):
+			w.notice = "Папка должна быть абсолютным путём."
+			return
+		default:
+			request.CWD, changed = &folder, true
+		}
+	}
+	if !changed {
+		w.form = nil
 		return
 	}
 
-	request := engine.RegisterRequest{
-		Key:         key,
-		Role:        role,
-		Description: fields[2].value,
-		Harness:     identity.harness,
-		SessionID:   identity.id,
-		CWD:         cwd,
-	}
-	existing, err := prepareRegistration(ctx, w.client, &request, true, identity == w.session)
-	if err != nil {
-		w.notice = workspaceError(err)
-		return
-	}
-	result, err := submitRegistration(ctx, w.client, request, existing)
-	if err != nil {
+	if _, err := w.client.UpdateAgent(ctx, agent.ID, request); err != nil {
 		w.notice = workspaceMutationError(err, "register")
 		if clientFailure(err, true, "register").OutcomeUnknown {
 			w.form = nil
 		}
 		return
 	}
-	var agent engine.Agent
 	w.form = nil
-	if json.Unmarshal(result.Body, &agent) != nil || agent.ID != key {
-		w.notice = "Ответ регистрации неясен. Обновите реестр перед повтором."
-		return
+	name := agent.ID
+	if request.Key != nil {
+		name = *request.Key
+		w.agentKey = name
 	}
-
 	w.refresh(ctx)
-	w.openMailbox(ctx, agent.ID)
-	w.notice = "Регистрация сохранена · " + agent.ID
+	w.notice = "Сохранено · " + name
 }
 
 func workspaceMutationError(err error, action string) string {
@@ -386,35 +378,4 @@ func shortID(id string) string {
 		return id[:8] + "…"
 	}
 	return id
-}
-
-// sendInput sends typed text as a new request to the open conversation.
-func (w *workspace) sendInput(ctx context.Context) {
-	if w.screen != screenChat || w.peer == "" {
-		return
-	}
-	if !w.canAct() {
-		w.notice = "Писать можно из ящика своей сессии: откройте Arrow из чата Codex или Claude."
-		return
-	}
-	if strings.TrimSpace(w.input) == "" {
-		w.input = ""
-		return
-	}
-	cmd, err := parseCommand([]string{"send", "--to=" + w.peer, "--text=" + w.input}, nil)
-	if err != nil {
-		w.notice = workspaceError(err)
-		return
-	}
-	result, err := execute(ctx, w.client, cmd)
-	if err != nil {
-		w.notice = workspaceMutationError(err, "send")
-		if clientFailure(err, true, "send").OutcomeUnknown {
-			w.input = ""
-		}
-		return
-	}
-	w.refresh(ctx)
-	w.openChat(w.peer, "")
-	w.notice = summarizeWorkspaceSend(result, cmd)
 }

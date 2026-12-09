@@ -13,17 +13,18 @@ import (
 )
 
 type updateAgentReq struct {
-	Role        *string        `json:"role" example:"review"`
-	Description *string        `json:"description"`
-	CWD         *types.CWD     `json:"cwd"`
-	Harness     *types.Harness `json:"harness" enums:"codex,claude" swaggertype:"string" example:"claude"`
-	Session     *string        `json:"session_id"`
+	Key         *types.AgentKey `json:"agent_key" swaggertype:"string" example:"reviewer"`
+	Role        *string         `json:"role" example:"review"`
+	Description *string         `json:"description"`
+	CWD         *types.CWD      `json:"cwd"`
+	Harness     *types.Harness  `json:"harness" enums:"codex,claude" swaggertype:"string" example:"claude"`
+	Session     *string         `json:"session_id"`
 }
 
 // PatchAgent godoc
 //
 //	@Summary		Изменить агента
-//	@Description	Меняет переданные поля агента. harness и session_id передаются вместе: так агент, включая master-arrow, переводится на другую сессию.
+//	@Description	Меняет переданные поля агента. agent_key переименовывает агента с сохранением истории; зарезервированные адреса (user, telegram, master-arrow, arrow-codex, arrow-claude) не переименовываются и не занимаются, занятый адрес даёт 409. harness и session_id передаются вместе: так агент, включая master-arrow, переводится на другую сессию.
 //	@Tags			private
 //	@Accept			json
 //	@Produce		json
@@ -58,11 +59,12 @@ func handlePatchAgentIn(ectx echo.Context) (types.AgentKey, dto.AgentUpdate, err
 	if err := ectx.Bind(&req); err != nil {
 		return "", dto.AgentUpdate{}, errtrace.Wrap(err)
 	}
-	if err := req.Validate(); err != nil {
+	if err := req.Validate(key); err != nil {
 		return "", dto.AgentUpdate{}, errtrace.Wrap(err)
 	}
 
 	return key, dto.AgentUpdate{
+		Key:         req.Key,
 		Role:        req.Role,
 		Description: req.Description,
 		Harness:     req.Harness,
@@ -71,7 +73,18 @@ func handlePatchAgentIn(ectx echo.Context) (types.AgentKey, dto.AgentUpdate, err
 	}, nil
 }
 
-func (req updateAgentReq) Validate() error {
+func (req updateAgentReq) Validate(key types.AgentKey) error {
+	if req == (updateAgentReq{}) {
+		return errtrace.New("no fields to change")
+	}
+	if req.Key != nil && *req.Key != key {
+		if key.IsReserved() {
+			return errtrace.New("reserved agent cannot be renamed")
+		}
+		if req.Key.IsReserved() {
+			return errtrace.New("agent_key is reserved")
+		}
+	}
 	if (req.Harness == nil) != (req.Session == nil) {
 		return errtrace.New("harness and session_id must be changed together")
 	}

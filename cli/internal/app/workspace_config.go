@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,15 +12,8 @@ import (
 	"strings"
 )
 
-// The launcher keeps install-level settings in config.env as literal KEY=value
-// lines; the window changes only the Telegram keys and never prints values.
-func configPath() (string, error) {
-	if sourceRoot == "" {
-		return "", errors.New("Сборка без checkout: config.env недоступен.")
-	}
-	return filepath.Join(sourceRoot, "cli", "deploy", ".local", "config.env"), nil
-}
-
+// config.env keeps install-level settings as literal KEY=value lines; the
+// window changes only the Telegram keys and never prints values.
 func readConfig() (map[string]string, error) {
 	path, err := configPath()
 	if err != nil {
@@ -128,20 +122,44 @@ func defaultMaster(config map[string]string) string {
 	return "arrow-codex"
 }
 
-// restartServer applies config.env through the launcher; its output is kept
-// out of the alternate screen and only the last line is shown on failure.
-func restartServer() error {
-	checkout := findCheckout("")
-	if checkout == "" {
-		return errors.New("Checkout Arrow не найден: выполните arrow engine restart вручную.")
+// restartConfirm is the question Settings asks before restarting the server.
+type restartConfirm struct {
+	open       bool
+	claudeTurn bool
+}
+
+// claudeTurnRunning reports a background claude -p turn, which a restart cuts off.
+func claudeTurnRunning() bool {
+	return exec.Command("pgrep", "-f", "claude -p").Run() == nil
+}
+
+// restartFromSettings asks first, then restarts and rereads the server.
+func (w *workspace) restartFromSettings(ctx context.Context) {
+	if !w.restart.open {
+		w.restart = restartConfirm{open: true, claudeTurn: claudeTurnRunning()}
+		return
 	}
-	cmd := exec.Command("/bin/bash", filepath.Join(checkout, "cli", "deploy", "local", "stand.sh"), "restart")
-	cmd.Dir = checkout
-	cmd.Env = launcherEnv(os.Getenv("CODEX_BINARY"))
-	output, err := cmd.CombinedOutput()
-	if err == nil {
-		return nil
+	w.restart = restartConfirm{}
+	if err := restartServer(ctx); err != nil {
+		w.notice = err.Error()
+		return
 	}
-	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
-	return errors.New("Перезапуск не удался: " + oneLine(lines[len(lines)-1]) + ". Повторите arrow engine restart.")
+	w.refresh(ctx)
+	w.readSystem(ctx, true)
+	w.notice = "Сервер перезапущен."
+}
+
+// restartServer applies config.env by restarting the launchd job. The window
+// has already asked about running claude -p turns, so no second question is
+// put to the terminal; only the reason is shown on failure.
+func restartServer(ctx context.Context) error {
+	home, err := arrowHome()
+	if err != nil {
+		return err
+	}
+	var out bytes.Buffer
+	if err := controlEngine(ctx, newLaunchdJob(home), "restart", true, strings.NewReader(""), &out); err != nil {
+		return errors.New("Перезапуск не удался: " + oneLine(err.Error()) + ". Повторите arrow engine restart.")
+	}
+	return nil
 }

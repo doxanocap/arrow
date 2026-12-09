@@ -25,6 +25,10 @@ type App struct {
 	LogFile     string    `envconfig:"LOG_FILE"`
 	// Token authorizes the owner's window as the user agent; empty disables it.
 	Token string `envconfig:"TOKEN"`
+	// TemplatesPath overrides the embedded templates.yaml; empty uses the embedded one.
+	TemplatesPath string `envconfig:"TEMPLATES_PATH"`
+	// StateDir is the folder of the built-in agents' sessions; empty means the working directory.
+	StateDir string `envconfig:"DEPLOY_STATE"`
 }
 
 func (a App) String() string {

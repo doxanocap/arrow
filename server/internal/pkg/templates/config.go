@@ -1,27 +1,30 @@
 package templates
 
 import (
+	"bytes"
+	"io"
 	"os"
 
 	"braces.dev/errtrace"
-	"github.com/kelseyhightower/envconfig"
 	"gopkg.in/yaml.v3"
+
+	arrowserver "github.com/doxanocap/arrow/server"
 )
 
-// InitTemplate loads templates from TEMPLATES_PATH. Unknown keys are rejected.
-func InitTemplate() (Template, error) {
-	var location source
-	if err := envconfig.Process("", &location); err != nil {
-		return Template{}, errtrace.Wrap(err)
+// Load reads templates from the file at path, or the embedded defaults when
+// path is empty. Unknown keys are rejected.
+func Load(path string) (Template, error) {
+	var reader io.Reader = bytes.NewReader(arrowserver.DefaultTemplates)
+	if path != "" {
+		file, err := os.Open(path)
+		if err != nil {
+			return Template{}, errtrace.Wrap(err)
+		}
+		defer file.Close()
+		reader = file
 	}
 
-	file, err := os.Open(location.Path)
-	if err != nil {
-		return Template{}, errtrace.Wrap(err)
-	}
-	defer file.Close()
-
-	decoder := yaml.NewDecoder(file)
+	decoder := yaml.NewDecoder(reader)
 	decoder.KnownFields(true)
 
 	var template Template

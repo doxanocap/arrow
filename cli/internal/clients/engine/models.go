@@ -18,6 +18,7 @@ type RegisterRequest struct {
 }
 
 type UpdateAgentRequest struct {
+	Key         *string `json:"agent_key,omitempty"`
 	Role        *string `json:"role,omitempty"`
 	Description *string `json:"description,omitempty"`
 	CWD         *string `json:"cwd,omitempty"`

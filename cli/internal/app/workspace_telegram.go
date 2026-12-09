@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/doxanocap/arrow/cli/internal/clients/engine"
 	"github.com/doxanocap/arrow/cli/internal/clients/telegram"
@@ -18,7 +19,7 @@ import (
 type telegramStep int
 
 const (
-	telegramOffer telegramStep = iota
+	telegramIdle telegramStep = iota
 	telegramToken
 	telegramWaiting
 	telegramRestart
@@ -40,35 +41,45 @@ type telegramFlow struct {
 	owner  telegram.User
 	master string
 	err    string
+	// claudeTurn holds the restart while a claude -p turn runs, until the owner confirms.
+	claudeTurn bool
+	force      bool
+}
+
+// busy is true while the flow needs the owner's input or is restarting the server.
+func (f telegramFlow) busy() bool {
+	return f.step == telegramToken || f.step == telegramWaiting || f.step == telegramRestart
 }
 
 func (w *workspace) telegramConnected() bool {
 	return w.config["TELEGRAM_TOKEN"] != ""
 }
 
+// openTelegram starts the connection on the Settings tab at the token step.
 func (w *workspace) openTelegram(ctx context.Context) {
+	w.openTab(ctx, tabSettings)
+	w.section, w.settingsFocus = sectionTelegram, true
 	if w.telegram.step == telegramRestart {
-		w.open(ctx, screenTelegram)
 		return
 	}
-	w.open(ctx, screenTelegram)
-	w.telegram = telegramFlow{step: telegramOffer}
+	w.input = ""
+	if w.configErr != "" {
+		w.telegram = telegramFlow{step: telegramDone, err: w.configErr}
+		return
+	}
+	w.telegram = telegramFlow{step: telegramToken}
 }
 
-// tokenInput is true while the input line holds a bot token, not a command.
+// tokenInput is true while typed text is a bot token.
 func (w *workspace) tokenInput() bool {
-	return w.screen == screenTelegram && w.telegram.step == telegramToken && !strings.HasPrefix(w.input, "/")
+	return w.tab == tabSettings && w.section == sectionTelegram && w.telegram.step == telegramToken
 }
 
 func (w *workspace) telegramSubmit(ctx context.Context) {
 	f := &w.telegram
 	switch f.step {
-	case telegramOffer:
-		if w.configErr != "" {
-			f.err = w.configErr
-			return
-		}
-		f.step, f.err = telegramToken, ""
+	case telegramIdle, telegramDone:
+		w.openTelegram(ctx)
 	case telegramToken:
 		token := strings.TrimSpace(w.input)
 		w.input = ""
@@ -99,23 +110,29 @@ func (w *workspace) telegramSubmit(ctx context.Context) {
 		if f.err != "" {
 			f.since, f.err = time.Now(), ""
 		}
-	case telegramDone:
-		w.open(ctx, screenHome)
+	case telegramRestart:
+		if f.claudeTurn {
+			f.force = true
+		}
 	}
 }
 
-// telegramTick polls for the owner's message on the Telegram screen and
-// finishes a pending restart wherever the owner has gone meanwhile.
+// telegramTick polls for the owner's message while the Telegram section is
+// open and finishes a pending restart wherever the owner has gone meanwhile.
 func (w *workspace) telegramTick(ctx context.Context) {
 	f := &w.telegram
 	switch {
 	case f.step == telegramRestart:
-		f.step = telegramDone
-		if err := restartServer(); err != nil {
+		if !f.force && claudeTurnRunning() {
+			f.claudeTurn = true
+			return
+		}
+		f.step, f.claudeTurn, f.force = telegramDone, false, false
+		if err := restartServer(ctx); err != nil {
 			f.err = err.Error()
 		}
 		w.refresh(ctx)
-	case f.step == telegramWaiting && w.screen == screenTelegram && f.err == "":
+	case f.step == telegramWaiting && w.telegramOpen() && f.err == "":
 		if time.Since(f.since) > telegramWait {
 			f.err = "Сообщение не пришло за 5 минут. Enter ждать снова, Esc отменить."
 			return
@@ -134,6 +151,10 @@ func (w *workspace) telegramTick(ctx context.Context) {
 			}
 		}
 	}
+}
+
+func (w *workspace) telegramOpen() bool {
+	return w.tab == tabSettings && w.section == sectionTelegram
 }
 
 func (w *workspace) connectTelegram(ctx context.Context, owner telegram.User) {
@@ -188,53 +209,62 @@ func telegramName(user telegram.User) string {
 	return name
 }
 
-func (v workspaceView) telegramPane(w *workspace) workspacePane {
+func (v workspaceView) telegramDetail(w *workspace, col *workspaceColumn, width int) []workspaceHint {
 	f := w.telegram
-	p := newPane("Telegram")
-	p.hints = []string{"Esc отменить"}
-
 	switch f.step {
-	case telegramOffer:
+	case telegramIdle:
 		if w.telegramConnected() {
-			p.rows = append(p.rows, "Telegram подключён. Подключить другого бота или владельца?")
-		} else {
-			p.rows = append(p.rows, "Подключить Telegram?")
+			col.add(v.paint(inkGood, "Telegram подключён."), "")
+			col.add(v.field("Владелец", w.config["TELEGRAM_OWNER_ID"], width)...)
+			col.add(v.field("Мастер  ", w.config["TELEGRAM_MASTER"], width)...)
+			col.add("", v.paint(inkMuted, fitText("Подключить другого бота или владельца можно заново.", width)))
+			return []workspaceHint{{key: "Enter", label: "переподключить", main: true}, {key: "↑↓", label: "раздел"}, {key: "←→", label: "вкладки"}}
 		}
-		p.rows = append(p.rows, "",
-			v.paint(inkMuted, fitText("С Telegram мастеру можно писать с телефона. Arrow работает и без него.", v.width)))
-		p.hints = []string{"Enter подключить", "Esc позже"}
+		col.add("Telegram не подключён.", "")
+		col.add(v.paintAll(inkMuted, flowText("С Telegram мастеру можно писать с телефона. Arrow работает и без него.", width))...)
+		return []workspaceHint{{key: "Enter", label: "подключить", main: true}, {key: "↑↓", label: "раздел"}, {key: "←→", label: "вкладки"}}
 	case telegramToken:
-		p.rows = append(p.rows, v.telegramSteps(f)...)
-		p.rows = append(p.rows, "",
-			"Откройте @BotFather в Telegram, создайте бота командой /newbot",
-			"и вставьте его токен в строку ниже. Токен не показывается.")
-		p.hints = []string{"Enter проверить", "Esc отменить"}
+		col.add(v.telegramSteps(f)...)
+		col.add("")
+		col.add(flowText("Откройте @BotFather в Telegram, создайте бота командой /newbot и вставьте его токен. Токен не показывается.", width)...)
+		col.add("", v.paint(inkAccent, "› ")+strings.Repeat("•", min(utf8.RuneCountInString(w.input), 24))+"▏")
 	case telegramWaiting:
-		p.rows = append(p.rows, v.telegramSteps(f)...)
+		col.add(v.telegramSteps(f)...)
 		left := max(0, telegramWait-time.Since(f.since)).Round(time.Second)
-		p.rows = append(p.rows, "",
-			"Напишите боту @"+f.bot+" любое сообщение: t.me/"+f.bot,
+		col.add("", fitText("Напишите боту @"+f.bot+" любое сообщение: t.me/"+f.bot, width),
 			v.paint(inkMuted, fmt.Sprintf("Жду сообщение, осталось %d:%02d.", int(left.Minutes()), int(left.Seconds())%60)))
 	case telegramRestart:
-		p.rows = append(p.rows, v.telegramSteps(f)...)
-		p.rows = append(p.rows, "", "Записываю настройки и перезапускаю сервер…")
-		p.hints = nil
+		col.add(v.telegramSteps(f)...)
+		col.add("")
+		if f.claudeTurn && !f.force {
+			col.add(v.paintAll(inkError, flowText("Настройки записаны. Идёт ход claude -p: перезапуск оборвёт его.", width))...)
+			col.add(v.paint(inkMuted, "Enter перезапустить сейчас или дождитесь конца хода."))
+			return []workspaceHint{{key: "Enter", label: "перезапустить сейчас", main: true}}
+		}
+		col.add("Записываю настройки и перезапускаю сервер…")
+		return []workspaceHint{}
 	case telegramDone:
 		if f.err == "" {
-			p.rows = append(p.rows, v.paint(inkGood, "Telegram подключён."), "")
-			p.rows = append(p.rows, v.field("Бот     ", "@"+f.bot)...)
-			p.rows = append(p.rows, v.field("Владелец", telegramName(f.owner))...)
-			p.rows = append(p.rows, v.field("Мастер  ", f.master)...)
+			col.add(v.paint(inkGood, "Telegram подключён."), "")
+			col.add(v.field("Бот     ", "@"+f.bot, width)...)
+			col.add(v.field("Владелец", telegramName(f.owner), width)...)
+			col.add(v.field("Мастер  ", f.master, width)...)
 		} else {
-			p.rows = append(p.rows, "Telegram не подключён до конца.")
+			col.add("Telegram не подключён до конца.")
 		}
-		p.hints = []string{"Enter на главную", "/ Telegram повторить"}
 	}
 	if f.err != "" {
-		p.rows = append(p.rows, "")
-		p.rows = append(p.rows, v.paintAll(inkError, flowText(f.err, v.width))...)
+		col.add("")
+		col.add(v.paintAll(inkError, flowText(f.err, width))...)
 	}
-	return p
+	switch f.step {
+	case telegramToken:
+		return []workspaceHint{{key: "Enter", label: "проверить токен", main: true}, {key: "Esc", label: "отменить"}}
+	case telegramWaiting:
+		return []workspaceHint{{key: "Esc", label: "отменить"}}
+	default:
+		return []workspaceHint{{key: "Enter", label: "подключить снова", main: true}, {key: "Esc", label: "готово"}}
+	}
 }
 
 // telegramSteps shows the three steps with the finished ones checked.
@@ -255,13 +285,6 @@ func (v workspaceView) telegramSteps(f telegramFlow) []string {
 		default:
 			rows = append(rows, v.paint(inkMuted, "  "+step.label))
 		}
-	}
-	return rows
-}
-
-func (v workspaceView) paintAll(ink string, rows []string) []string {
-	for i, row := range rows {
-		rows[i] = v.paint(ink, row)
 	}
 	return rows
 }
@@ -294,7 +317,7 @@ func (w *workspace) attention() string {
 		enabled = status.Telegram.Enabled
 	}
 	if !enabled {
-		return "Telegram не подключён: мастеру нельзя писать с телефона · / Telegram"
+		return "Telegram не подключён: мастеру нельзя писать с телефона · Настройки → Telegram"
 	}
 	if status == nil {
 		return ""
@@ -302,12 +325,12 @@ func (w *workspace) attention() string {
 	if master := status.Master; master != "" {
 		for _, agent := range status.Agents {
 			if agent.Key == master && !agent.Available {
-				return "Мастер " + master + " недоступен: " + oneLine(deref(agent.Error)) + " · / Система"
+				return "Мастер " + master + " недоступен: " + oneLine(deref(agent.Error)) + " · Настройки → Сервер"
 			}
 		}
 	}
 	if failure := status.LastError; failure != nil && time.Since(failure.At) < 2*time.Minute {
-		return "Ошибка " + failure.At.Local().Format("15:04") + ": " + oneLine(joinParts(failure.Job, failure.Error)) + " · / Система"
+		return "Ошибка " + failure.At.Local().Format("15:04") + ": " + oneLine(joinParts(failure.Job, failure.Error)) + " · Настройки → Сервер"
 	}
 	return ""
 }

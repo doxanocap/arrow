@@ -1,22 +1,59 @@
 # Arrow
+<!-- dox-sync:managed-v1 -->
 
-Arrow передаёт поручения, уточнения и итоги между открытыми сессиями Claude Code
-и Codex через локальный сервер. Владелец управляет командой из окна `arrow` или
-из Telegram через агента-мастера.
+## Context
 
-## Карта
+Arrow is a local message server for a team of Claude Code and Codex sessions.
+The owner runs the team from the `arrow` window or from Telegram through a master agent.
 
-| Путь | Что в нём |
-| --- | --- |
-| `server/` | Go-сервер: HTTP API, SQLite, доставка в сессии, Telegram. [README](server/README.md) |
-| `cli/` | CLI и окно `arrow`, локальный стенд на launchd в `cli/deploy/`. [README](cli/README.md) |
-| `docs/SKILL.md` | Скилл `$arrow`: как агент отправляет, принимает и подтверждает сообщения |
-| `docs/TESTING.md` | Ручная проверка после обновления |
+## Start
 
-## Правила
+1. Read [README.md](README.md).
+2. If the task is to install, update or check Arrow for a user, read [INSTALL.md](INSTALL.md) and nothing else.
+3. Read [docs/INDEX.md](docs/INDEX.md) when it exists. It opens the team's working documents and tasks. They are local only and never committed.
+4. Open the selected task in `docs/tasks/` and its referenced files.
 
-- Модули Go: `github.com/doxanocap/arrow/server` и `github.com/doxanocap/arrow/cli`.
-- Сообщение входит в сервер только через `resolver.Store` и уходит только через `resolver.Dispatch`.
-- Стенд живёт в `cli/deploy/.local/` и не попадает в Git: там база, конфиг и токен Telegram. Не печатайте `config.env`.
-- `arrow update` перезапускает сервер и обрывает ход агента, которого сервер разбудил через `claude -p`. Перед обновлением убедитесь, что такого хода нет.
-- Репозиторий будет публичным: личные пути, ID, токены и ссылки на приватные документы в него не попадают.
+## Map
+
+Code:
+
+- `server/` - Go server: HTTP API, SQLite, delivery, Telegram. [README](server/README.md)
+- `cli/` - CLI and the `arrow` window. [README](cli/README.md)
+- `deploy/` - release scripts run by `make release`.
+
+Public documents (in Git):
+
+- [README.md](README.md) - what Arrow is, quick start, commands.
+- [INSTALL.md](INSTALL.md) - instructions for a user's agent: install, update, check, what never to run.
+- [docs/SKILL.md](docs/SKILL.md) - the `arrow` skill installed for agents: commands, message chain, session names, public API.
+- [docs/TESTING.md](docs/TESTING.md) - manual checks after an update and for the single-binary install.
+
+Local documents (not in Git, only in the owner's checkout):
+
+- [docs/PRODUCT.md](docs/PRODUCT.md) - goal, owner path in the window, delivery limits.
+- [docs/ARCH.md](docs/ARCH.md) - tables, states and the HTTP/CLI contract.
+- [docs/CORE.md](docs/CORE.md) - server status and decisions.
+- [docs/CLIENT.md](docs/CLIENT.md) - CLI and window status and decisions.
+- [docs/DEPLOY.md](docs/DEPLOY.md) - install, update and release process with schemas.
+- `docs/tasks/` - one record per piece of work; `docs/research/` - research; `archive/` and `.lavish/` - history and visual pages.
+
+## Commands
+
+- Development: `make help`, `make build`, `make test`, `make dist`, `make release VERSION=x.y.z`. `make release` ends with `git push`: only the owner runs it.
+- Installed product: `arrow`, `arrow update`, `arrow version`, `arrow engine start|stop|restart|logs|status`, `arrow reset` (owner only), `arrow cli ...` (agents).
+- Process and schemas: [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Project Rules
+
+- Go modules: `github.com/doxanocap/arrow/server` and `github.com/doxanocap/arrow/cli`.
+- A message enters only through `resolver.Store` and leaves only through `resolver.Dispatch`.
+- The installed server keeps its database, `config.env` and Telegram token in `~/.arrow` (`ARROW_HOME`). Never print `config.env`.
+- `arrow update` restarts the server and kills a running `claude -p` turn. Check that none is running first.
+- `arrow cli` is called as one command, with no `|`, `&&`, `;` or `>`, because a background Claude turn allows only `Bash(arrow cli *)`.
+- Agents are addressed as `project-suffix` (`arrow-server`, `arrow-cli`, `jevora-master`); check `arrow cli agents`. Session naming is in [docs/SKILL.md](docs/SKILL.md).
+- The repository is public. Working documents in `docs/`, `archive/` and `.lavish/` stay in `.gitignore`; personal paths, IDs and tokens never reach Git.
+- Commit only with the owner's approval; push needs a separate explicit request.
+
+## Maintaining this file
+
+Keep only knowledge useful to almost every session here. Point to the authoritative file instead of repeating it.

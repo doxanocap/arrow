@@ -176,6 +176,9 @@ func (r *Repository) scanAgent(row sqlitepkg.Row) (entity.Agent, error) {
 
 func (r *Repository) UpdateAgent(ctx context.Context, filter dto.AgentFilter, fields dto.AgentUpdate) (int64, error) {
 	b := r.Builder().Update(agentsTable).Where(agentConditions(filter))
+	if fields.Key != nil {
+		b = b.Set("name", *fields.Key)
+	}
 	if fields.Role != nil {
 		b = b.Set("role", *fields.Role)
 	}

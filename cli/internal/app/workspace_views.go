@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/doxanocap/arrow/cli/internal/clients/engine"
 	"github.com/doxanocap/arrow/cli/internal/clients/engine/types"
@@ -13,301 +11,522 @@ import (
 
 const masterAgentKey = "master-arrow"
 
-// workspacePane is the body of one screen. selStart..selEnd is the range kept visible.
-type workspacePane struct {
-	title    string
-	right    string
-	rightInk string
-	rows     []string
-	selStart int
-	selEnd   int
-	bottom   bool
-	hints    []string
-}
+// stateWidth fits the longest state label, so the column does not jump between rows.
+const stateWidth = 18
 
-func newPane(title string) workspacePane {
-	return workspacePane{title: title, selStart: -1, selEnd: -1}
-}
-
-func (p *workspacePane) mark(start int) {
-	p.selStart, p.selEnd = start, len(p.rows)-1
-}
-
-// homeItem is a conversation entry on the home screen; reason marks what waits for the owner.
-type homeItem struct {
-	peer    string
-	message engine.Message
-	reason  string
-}
-
-func (w *workspace) waitingItems() []homeItem {
-	now := time.Now()
-	var items []homeItem
-	for i := len(w.history) - 1; i >= 0; i-- {
-		m := w.history[i]
-		if reason := waitingReason(m, w.mailbox, now); reason != "" {
-			items = append(items, homeItem{peer: messagePeer(m, w.mailbox), message: m, reason: reason})
-		}
-	}
-	return items
-}
-
-func waitingReason(m engine.Message, mailbox string, now time.Time) string {
-	incoming := m.To == mailbox
+// body draws the current tab, or the form or first run over it, with the footer keys.
+func (w *workspace) body(v workspaceView) (workspaceBody, []workspaceHint) {
 	switch {
-	case incoming && m.Type == types.MessageRequest && m.RespondedAt == nil && m.ReceivedAt == nil:
-		return "ждёт принятия"
-	case incoming && m.Type == types.MessageRequest && m.RespondedAt == nil:
-		return "ждёт итога"
-	case incoming && m.Type == types.MessageResponse && m.AckAt == nil:
-		return "ждёт ACK"
-	case incoming:
-		return ""
-	case m.Type == types.MessageRequest && m.RespondedAt == nil && m.TimeoutAt != nil:
-		if deadline, err := time.Parse(time.RFC3339Nano, *m.TimeoutAt); err == nil && !deadline.After(now) {
-			return "просрочено"
+	case w.onboard != nil:
+		return v.onboardingBody(w)
+	case w.form != nil:
+		return v.formBody(w)
+	}
+	var body workspaceBody
+	var hints []workspaceHint
+	switch w.tab {
+	case tabRequests:
+		body, hints = v.requestsBody(w)
+	case tabAgents:
+		body, hints = v.agentsBody(w)
+	case tabSettings:
+		body, hints = v.settingsBody(w)
+	default:
+		body, hints = v.homeBody(w)
+	}
+	if w.directoryError != "" {
+		line := v.paint(inkError, fitText("Сервер недоступен: "+w.directoryError, v.width))
+		body.left.rows = append([]string{line, ""}, body.left.rows...)
+		if body.left.selStart >= 0 {
+			body.left.selStart, body.left.selEnd = body.left.selStart+2, body.left.selEnd+2
 		}
 	}
-	if m.DeliveryState != nil {
-		switch *m.DeliveryState {
-		case "unknown":
-			return "доставка неизвестна"
-		case "rejected":
-			return "доставка отклонена"
+	return body, hints
+}
+
+func (v workspaceView) homeBody(w *workspace) (workspaceBody, []workspaceHint) {
+	col := newColumn(&w.homeTop)
+	if w.identityHint != "" {
+		col.add(v.paint(inkMuted, fitText(w.identityHint, v.width)))
+	}
+	if reason := w.attention(); reason != "" {
+		col.add(v.paint(inkNotice, fitText(reason, v.width)))
+	}
+	if w.historyError != "" {
+		col.add(v.paint(inkError, fitText(w.historyError, v.width)))
+	}
+	if len(col.rows) > 0 {
+		col.add("")
+	}
+
+	items := w.waitingItems()
+	col.add(v.paint(inkTitle, "Ждут тебя"))
+	if len(items) == 0 {
+		col.add("  " + v.paint(inkMuted, "Ничего не ждёт ответа."))
+	}
+	selected := clampIndex(w.homeIndex, len(items))
+	for i, item := range items {
+		m := item.message
+		route := agentLabel(messageSender(m)) + " → " + agentLabel(m.To)
+		col.add(v.itemRow(i == selected, v.width, route, 30, agentInk(messageSender(m)), previewText(m.Text), item.reason, inkWaiting))
+		if i == selected {
+			col.mark(len(col.rows) - 1)
+		}
+	}
+
+	col.add("", "")
+	col.add(v.paintAll(inkMuted, flowText("Arrow передаёт поручения между сессиями Claude и Codex и показывает, что с ними стало.", v.width))...)
+
+	hints := []workspaceHint{{key: "←→", label: "вкладки"}, {key: "n", label: "новое поручение"}, {key: "h", label: "справка"}}
+	if len(items) > 0 {
+		hints = append([]workspaceHint{{key: "Enter", label: "открыть", main: true}}, hints...)
+	}
+	return workspaceBody{left: col}, hints
+}
+
+func (v workspaceView) requestsBody(w *workspace) (workspaceBody, []workspaceHint) {
+	listWidth, detailWidth := v.splitWidths(46)
+	now := time.Now()
+
+	list := newColumn(&w.requestTop)
+	roots := w.requestRoots()
+	if len(roots) == 0 {
+		list.add(v.paint(inkMuted, "Поручений пока нет."), "", v.paint(inkMuted, "n — дать первое поручение."))
+	}
+	selected := clampIndex(w.requestIndex, len(roots))
+	for i, r := range roots {
+		label, ink := requestState(r.root, now)
+		if i == selected && w.chainFocus {
+			// The list keeps the request marked while the detail has the focus.
+			list.add(v.paint(inkAccent, "▌") + " " + fitText(previewText(r.root.Text), listWidth-2))
+		} else {
+			list.add(v.itemRow(i == selected, listWidth, previewText(r.root.Text), listWidth, "", "", "", ""))
+		}
+		route := "  " + v.agent(messageSender(r.root), 16) + v.paint(inkMuted, " → ") + v.agent(r.root.To, 16)
+		list.add(padVisible(route, listWidth-textColumns(label)) + v.paint(ink, label))
+		if i == selected {
+			list.mark(len(list.rows) - 2)
+		}
+		list.add("")
+	}
+
+	detail := newColumn(&w.chainTop)
+	chain := w.selectedChain()
+	var hints []workspaceHint
+	if len(chain) > 0 {
+		v.chainDetail(w, &detail, chain, detailWidth)
+	}
+	if w.chainFocus {
+		if action := w.mainAction(); action != "" {
+			hints = append(hints, workspaceHint{key: "Enter", label: action, main: true})
+		}
+		hints = append(hints, workspaceHint{key: "↑↓", label: "сообщение"}, workspaceHint{key: "Esc", label: "к списку"})
+	} else {
+		if len(roots) > 0 {
+			hints = append(hints, workspaceHint{key: "Enter", label: "открыть", main: true})
+		}
+		hints = append(hints, workspaceHint{key: "n", label: "новое поручение"}, workspaceHint{key: "←→", label: "вкладки"})
+	}
+	return workspaceBody{left: list, right: detail, split: true, leftWidth: listWidth, focusRight: w.chainFocus}, hints
+}
+
+// chainDetail draws the request as a tree and the selected message in full.
+func (v workspaceView) chainDetail(w *workspace, col *workspaceColumn, chain []chainRow, width int) {
+	now := time.Now()
+	root := chain[0].message
+	col.add(v.paint(inkTitle, fitText(previewText(root.Text), width)))
+	col.add("")
+
+	prefixes := treePrefixes(chain)
+	selected := -1
+	if w.chainFocus {
+		selected = clampIndex(w.chainIndex, len(chain))
+	}
+	for i, row := range chain {
+		m := row.message
+		label, ink := messageState(m, now)
+		route := agentLabel(messageSender(m)) + " → " + agentLabel(m.To)
+		if i == selected {
+			col.add(v.paint(inkSelection, padRight(fitText("› "+prefixes[i]+route+"  "+label, width), width)))
+			col.mark(len(col.rows) - 1)
+		} else {
+			head := "  " + v.paint(inkMuted, prefixes[i]) + v.agent(messageSender(m), 18) + v.paint(inkMuted, " → ") + v.agent(m.To, 18)
+			col.add(padVisible(head, width-textColumns(label)) + v.paint(ink, label))
+		}
+		// The root's text is the title above and the body below.
+		if i > 0 {
+			indent := strings.Repeat(" ", 2+textColumns(prefixes[i]))
+			col.add(indent + v.paint(inkMuted, fitText(previewText(m.Text), width-len(indent))))
+		}
+	}
+
+	shown := root
+	if selected >= 0 {
+		shown = chain[selected].message
+	}
+	col.add("", v.section(messageKind(shown)+" · "+agentLabel(messageSender(shown))+" → "+agentLabel(shown.To), width))
+	col.add(flowText(textOrEmpty(shown.Text), width)...)
+	col.add(v.paint(inkMuted, fitText(messageTimeline(shown), width)))
+}
+
+// mainAction names what Enter does for the chain node in focus, or nothing.
+func (w *workspace) mainAction() string {
+	m, ok := w.selectedMessage()
+	switch {
+	case !ok || !w.isIncoming(m):
+		return ""
+	case canTake(m):
+		return "принять"
+	case w.canReply(m):
+		return "ответить"
+	case canAck(m):
+		return "подтвердить"
+	default:
+		return ""
+	}
+}
+
+func (v workspaceView) agentsBody(w *workspace) (workspaceBody, []workspaceHint) {
+	listWidth, detailWidth := v.splitWidths(26)
+
+	list := newColumn(&w.agentTop)
+	if len(w.agents) == 0 {
+		list.add(v.paint(inkMuted, "Агентов пока нет."))
+	}
+	selected := clampIndex(w.agentIndex, len(w.agents))
+	for i, agent := range w.agents {
+		switch {
+		case i == selected && w.mailFocus:
+			list.add(v.paint(inkAccent, "▌") + " " + v.agent(agent.ID, listWidth-2))
+		case i == selected:
+			list.add(v.paint(inkSelection, padRight(fitText("› "+agentLabel(agent.ID), listWidth), listWidth)))
+		default:
+			list.add("  " + v.agent(agent.ID, listWidth-2))
+		}
+		if i == selected {
+			list.mark(len(list.rows) - 1)
+		}
+	}
+
+	detail := newColumn(&w.mailTop)
+	if len(w.agents) > 0 {
+		agent := w.agents[selected]
+		detail.add(v.paint(agentInk(agent.ID), fitText(agentLabel(agent.ID), detailWidth)))
+		switch agent.ID {
+		case ownerAgentKey:
+			detail.add(v.paint(inkMuted, fitText("Это ты в окне Arrow.", detailWidth)))
+		case telegramAgentKey:
+			detail.add(v.paint(inkMuted, fitText("Это ты с телефона, через Telegram.", detailWidth)))
+		}
+		detail.add(v.field("Адрес   ", agent.ID, detailWidth)...)
+		detail.add(v.field("Роль    ", agent.Role, detailWidth)...)
+		if agent.Harness != "" {
+			detail.add(v.field("Среда   ", agent.Harness, detailWidth)...)
+		}
+		description := agent.Description
+		if description == "" {
+			description = "не задано"
+		}
+		detail.add(v.field("Описание", description, detailWidth)...)
+		folder := "не задана"
+		if agent.CWD != nil && *agent.CWD != "" {
+			folder = *agent.CWD
+		}
+		detail.add(v.field("Папка   ", folder, detailWidth)...)
+		detail.add("")
+
+		in, out := " Входящие ", " Исходящие "
+		if w.mailOut {
+			detail.add(v.paint(inkDim, in) + " " + v.paint(inkTab, out))
+		} else {
+			detail.add(v.paint(inkTab, in) + " " + v.paint(inkDim, out))
+		}
+		mail := w.agentMail()
+		if len(mail) == 0 {
+			detail.add(v.paint(inkMuted, "Писем нет."))
+		}
+		now := time.Now()
+		mailSelected := -1
+		if w.mailFocus {
+			mailSelected = clampIndex(w.mailIndex, len(mail))
+		}
+		for i, m := range mail {
+			peer := m.To
+			arrow := "→ "
+			if !w.mailOut {
+				peer, arrow = messageSender(m), "← "
+			}
+			label, ink := messageState(m, now)
+			name := arrow + agentLabel(peer)
+			text := shortStamp(m.SentAt) + "  " + previewText(m.Text)
+			detail.add(v.itemRow(i == mailSelected, detailWidth, name, 18, agentInk(peer), text, padRight(label, stateWidth), ink))
+			if i == mailSelected {
+				detail.mark(len(detail.rows) - 1)
+			}
+		}
+	}
+
+	var hints []workspaceHint
+	if w.mailFocus {
+		hints = []workspaceHint{{key: "Enter", label: "открыть поручение", main: true}, {key: "Tab", label: "входящие / исходящие"}, {key: "Esc", label: "к списку"}}
+	} else {
+		hints = []workspaceHint{{key: "Enter", label: "почта", main: true}, {key: "e", label: "изменить роль"}, {key: "Tab", label: "входящие / исходящие"}, {key: "←→", label: "вкладки"}}
+	}
+	return workspaceBody{left: list, right: detail, split: true, leftWidth: listWidth, focusRight: w.mailFocus}, hints
+}
+
+func (v workspaceView) settingsBody(w *workspace) (workspaceBody, []workspaceHint) {
+	listWidth, detailWidth := v.splitWidths(18)
+
+	list := newColumn(&w.settingsTop)
+	for i, title := range settingsTitles {
+		section := settingsSection(i)
+		switch {
+		case section == w.section && w.settingsFocus:
+			list.add(v.paint(inkAccent, "▌") + " " + title)
+		case section == w.section:
+			list.add(v.paint(inkSelection, padRight("› "+title, listWidth)))
+		default:
+			list.add("  " + title)
+		}
+		if section == w.section {
+			list.mark(len(list.rows) - 1)
+		}
+	}
+
+	detail := newColumn(&w.detailTop)
+	var hints []workspaceHint
+	switch w.section {
+	case sectionServer:
+		hints = v.serverDetail(w, &detail, detailWidth)
+	case sectionTelegram:
+		hints = v.telegramDetail(w, &detail, detailWidth)
+	case sectionLogs:
+		hints = v.logsDetail(w, &detail, detailWidth)
+	case sectionTimeouts:
+		v.timeoutsDetail(w, &detail, detailWidth)
+	case sectionHelp:
+		v.helpDetail(&detail, detailWidth)
+	}
+	// A narrow terminal shows the sections alone: Enter opens one before it acts.
+	if len(hints) == 0 || (w.narrow && !w.settingsFocus && !w.telegram.busy() && !w.restart.open) {
+		hints = []workspaceHint{{key: "↑↓", label: "раздел"}, {key: "←→", label: "вкладки"}}
+		if w.narrow {
+			hints = append([]workspaceHint{{key: "Enter", label: "открыть", main: true}}, hints...)
+		}
+	}
+	focus := w.settingsFocus || w.telegram.busy() || w.restart.open
+	return workspaceBody{left: list, right: detail, split: true, leftWidth: listWidth, focusRight: focus}, hints
+}
+
+func (v workspaceView) serverDetail(w *workspace, col *workspaceColumn, width int) []workspaceHint {
+	s := w.system
+	server := "работает · " + localConnection()
+	if w.directoryError != "" {
+		server = "недоступен: " + w.directoryError
+	}
+	label := func(s string) string { return padRight(s, 12) }
+	col.add(v.field(label("Сервер"), server, width)...)
+	if s.statusErr != "" {
+		col.add(v.field(label("Сборка"), s.statusErr, width)...)
+	} else {
+		build := clientVersion
+		if s.builtAt != "" {
+			build += " · " + localStamp(s.builtAt)
+		}
+		if len(s.revision) >= 7 {
+			build += " · " + s.revision[:7]
+		}
+		col.add(v.field(label("Сборка"), build, width)...)
+	}
+	master := ""
+	if w.status != nil {
+		master = w.status.Master
+	}
+	col.add(v.field(label("Мастер"), joinParts(master, builtinState(w.status, master)), width)...)
+	for _, key := range []string{"arrow-claude", "arrow-codex"} {
+		col.add(v.field(label(key), builtinState(w.status, key), width)...)
+	}
+
+	col.add("")
+	if !w.restart.open {
+		col.add(v.paintAll(inkMuted, flowText("Перезапуск применяет config.env и прерывает текущие ходы агентов.", width))...)
+		return []workspaceHint{{key: "Enter", label: "перезапустить", main: true}, {key: "↑↓", label: "раздел"}, {key: "←→", label: "вкладки"}}
+	}
+	col.add(v.paint(inkTitle, "Перезапустить сервер?"))
+	if w.restart.claudeTurn {
+		col.add(v.paintAll(inkError, flowText("Сейчас идёт ход claude -p: перезапуск оборвёт его.", width))...)
+	} else {
+		col.add(v.paint(inkMuted, "Ходов claude -p нет."))
+	}
+	return []workspaceHint{{key: "Enter", label: "перезапустить", main: true}, {key: "Esc", label: "отмена"}}
+}
+
+// builtinState reads a built-in agent's availability from /status.
+func builtinState(status *engine.Status, key string) string {
+	if status == nil || key == "" {
+		return ""
+	}
+	for _, agent := range status.Agents {
+		if agent.Key == key {
+			if agent.Available {
+				return "доступен"
+			}
+			return "недоступен: " + oneLine(deref(agent.Error))
 		}
 	}
 	return ""
 }
 
-// homeEntries is the team feed on the owner's Home and one mailbox otherwise.
-func (w *workspace) homeEntries() []homeItem {
-	if w.teamView() {
-		return w.teamItems()
+func (v workspaceView) logsDetail(w *workspace, col *workspaceColumn, width int) []workspaceHint {
+	s := w.system
+	title := "Журнал сервера"
+	if s.errorsOnly {
+		title += " · только ошибки"
 	}
-	return w.homeItems()
-}
-
-// waitingCount counts the leading entries that wait for an action.
-func (w *workspace) waitingCount() int {
-	if w.teamView() {
-		return w.teamWaiting()
+	col.add(v.section(title, width))
+	if s.logErr != "" {
+		col.add(v.paint(inkError, fitText(s.logErr, width)))
+		return nil
 	}
-	return len(w.waitingItems())
-}
-
-// homeItems lists waiting messages first, then the latest message of each other conversation.
-func (w *workspace) homeItems() []homeItem {
-	items := w.waitingItems()
-	seen := make(map[string]bool)
-	for _, item := range items {
-		seen[item.message.ID] = true
-	}
-	peers := make(map[string]bool)
-	recent := 0
-	for i := len(w.history) - 1; i >= 0 && recent < 8; i-- {
-		m := w.history[i]
-		peer := messagePeer(m, w.mailbox)
-		if peers[peer] {
+	var logs []string
+	for _, line := range s.logs {
+		if s.errorsOnly && line.level != "ERROR" && line.level != "WARN" {
 			continue
 		}
-		peers[peer] = true
-		if !seen[m.ID] {
-			items = append(items, homeItem{peer: peer, message: m})
-			recent++
-		}
+		logs = append(logs, v.logRow(line, width))
 	}
-	return items
+	// The journal shows its newest lines; scroll counts back from the end.
+	room := max(3, v.height-len(col.rows))
+	w.scroll = min(w.scroll, max(0, len(logs)-room))
+	end := len(logs) - w.scroll
+	col.add(logs[max(0, end-room):end]...)
+	if len(logs) == 0 {
+		col.add(v.paint(inkMuted, "Записей нет."))
+	}
+	if w.settingsFocus {
+		return []workspaceHint{{key: "↑↓", label: "прокрутка"}, {key: "Tab", label: "только ошибки"}, {key: "Esc", label: "к разделам"}}
+	}
+	return []workspaceHint{{key: "Enter", label: "листать", main: true}, {key: "↑↓", label: "раздел"}, {key: "←→", label: "вкладки"}}
 }
 
-func (v workspaceView) homePane(w *workspace) workspacePane {
-	p := newPane("Arrow · " + w.mailbox)
-	p.hints = []string{"Enter открыть", "/ команды", "? справка"}
-	if w.teamView() {
-		p.hints[0] = "Enter цепочка"
-	}
-	if w.identityHint != "" {
-		p.rows = append(p.rows, v.paint(inkMuted, fitText(w.identityHint, v.width)))
-	}
-	if reason := w.attention(); reason != "" {
-		p.rows = append(p.rows, v.paint(inkNotice, fitText(reason, v.width)), "")
-	}
-	if w.historyError != "" {
-		p.rows = append(p.rows, flowText(w.historyError, v.width)...)
-	}
-
-	items := w.homeEntries()
-	waiting := w.waitingCount()
-	nameWidth := 18
-	if w.teamView() {
-		nameWidth = 30
-	}
-	selected := clampIndex(w.homeIndex, len(items))
-	p.rows = append(p.rows, v.paint(inkTitle, "Ждут тебя"))
-	if waiting == 0 {
-		p.rows = append(p.rows, "  "+v.paint(inkMuted, "Ничего не ждёт ответа."))
-	}
-	for i, item := range items {
-		if i == waiting {
-			p.rows = append(p.rows, "", v.paint(inkTitle, "Недавно"))
-		}
-		meta, ink := item.reason, inkNotice
-		if meta == "" {
-			meta, ink = shortStamp(item.message.SentAt), inkMuted
-		}
-		p.rows = append(p.rows, v.itemRow(i == selected, item.peer, nameWidth, previewText(item.message.Text), meta, ink))
-		if i == selected {
-			p.mark(len(p.rows) - 1)
-		}
-	}
-	if len(items) == 0 && w.historyError == "" {
-		p.rows = append(p.rows, "", v.paint(inkMuted, "Переписки пока нет. Напишите / и имя агента."))
-	}
-
-	p.rows = append(p.rows, "", v.paint(inkTitle, "Что можно сделать"))
-	for _, hint := range [][2]string{
-		{"написать агенту", "/ и имя агента"},
-		{"цепочка поручения", "Enter на сообщении"},
-		{"статус и логи", "/ система"},
-		{"все возможности", "/ справка или ?"},
-	} {
-		p.rows = append(p.rows, "  "+v.paint(inkMuted, padRight(hint[0], 20))+"  "+fitText(hint[1], v.width-24))
-	}
-	return p
-}
-
-func (v workspaceView) chatPane(w *workspace) workspacePane {
-	p := newPane(w.mailbox + " ↔ " + w.peer)
-	if !w.canAct() {
-		p.title += " · только просмотр"
-	}
-	p.hints = []string{"Enter цепочка", "/ команды", "Esc назад"}
-	if w.input != "" {
-		p.hints = []string{"Enter отправить", "Ctrl-J строка", "Esc очистить"}
-	}
-	if count := waitingWith(w, w.peer); count > 0 {
-		p.right, p.rightInk = fmt.Sprintf("%d ждёт ответа", count), inkNotice
-	}
-	if w.historyError != "" {
-		p.rows = flowText(w.historyError, v.width)
-		return p
-	}
-
-	rows := w.chatMessages()
-	if len(rows) == 0 {
-		p.rows = []string{v.paint(inkMuted, "Сообщений пока нет.")}
-		return p
-	}
-	bubble := min(v.width-2, max(24, v.width*3/4))
-	selected := clampIndex(w.chatIndex, len(rows))
-	for i, m := range rows {
-		mine := messageSender(m) == w.mailbox
-		header := messageSender(m) + " · " + shortStamp(m.SentAt)
-		if m.Type != types.MessageRequest {
-			header += " · " + lowerFirst(messageKind(m))
-		}
-		status, ink := chatStatus(m)
-		lines := []struct{ text, ink string }{{header, inkMuted}}
-		for _, line := range flowText(textOrEmpty(m.Text), bubble) {
-			lines = append(lines, struct{ text, ink string }{line, ""})
-		}
-		lines = append(lines, struct{ text, ink string }{status, ink})
-
-		// The owner's messages sit on the right as one block with a shared left edge.
-		pad := ""
-		if mine {
-			block := 0
-			for _, line := range lines {
-				block = max(block, textColumns(fitText(line.text, v.width-1)))
-			}
-			pad = strings.Repeat(" ", max(0, v.width-1-block))
-		}
-		start := len(p.rows)
-		for _, line := range lines {
-			marker := " "
-			if i == selected {
-				marker = v.paint(inkAccent, "▌")
-			}
-			text := fitText(line.text, v.width-1)
-			if line.ink != "" {
-				text = v.paint(line.ink, text)
-			}
-			p.rows = append(p.rows, marker+pad+text)
-		}
-		if i == selected {
-			p.mark(start)
-		}
-		p.rows = append(p.rows, "")
-	}
-	p.bottom = true
-	return p
-}
-
-func waitingWith(w *workspace, peer string) int {
-	count := 0
-	for _, item := range w.waitingItems() {
-		if item.peer == peer {
-			count++
-		}
-	}
-	return count
-}
-
-func chatStatus(m engine.Message) (string, string) {
-	label := lowerFirst(state(listRecord{Message: m}))
-	if m.DeliveryState != nil && (*m.DeliveryState == "unknown" || *m.DeliveryState == "rejected") {
-		return label + " · " + lowerFirst(messageDelivery(m)), inkError
-	}
+func (v workspaceView) timeoutsDetail(w *workspace, col *workspaceColumn, width int) {
+	s := w.system
+	col.add(v.section(fmt.Sprintf("Просроченные · %d", len(s.timeouts)), width))
 	switch {
-	case strings.Contains(label, "ожидает"):
-		return label, inkNotice
-	case label == "ACK получен":
-		return label, inkGood
-	default:
-		return label, inkMuted
+	case s.timeoutsErr != "":
+		col.add(v.paint(inkError, fitText(s.timeoutsErr, width)))
+	case len(s.timeouts) == 0:
+		col.add(v.paint(inkMuted, "Просроченных поручений нет."))
+	}
+	for _, m := range s.timeouts {
+		deadline := ""
+		if m.TimeoutAt != nil {
+			deadline = "срок " + shortStamp(*m.TimeoutAt)
+		}
+		route := agentLabel(messageSender(m)) + " → " + agentLabel(m.To)
+		col.add(v.itemRow(false, width, route, 26, agentInk(messageSender(m)), previewText(m.Text), deadline, inkError))
 	}
 }
 
-func (v workspaceView) chainPane(w *workspace) workspacePane {
-	p := newPane("Цепочка поручения")
-	p.hints = []string{"↑↓ узел", "/ команды", "Esc к переписке"}
-	if w.chainError != "" {
-		p.rows = flowText(w.chainError, v.width)
-		return p
+func (v workspaceView) helpDetail(col *workspaceColumn, width int) {
+	col.add(flowText("Arrow передаёт поручения между сессиями Claude и Codex. Поручение — это задача от начала до конца: кто поручил, кому передали, записки, итог и подтверждение.", width)...)
+	col.add("", v.paint(inkTitle, "Вкладки"))
+	for _, row := range [][2]string{
+		{"Главная", "что ждёт тебя"},
+		{"Поручения", "все поручения команды и их цепочки"},
+		{"Агенты", "кто в команде, его почта и роль"},
+		{"Настройки", "сервер, Telegram, журнал, просроченные"},
+	} {
+		col.add("  " + v.paint(inkAccent, padRight(row[0], 11)) + fitText(row[1], width-13))
 	}
-	rows := chainRows(w.chain)
-	if len(rows) == 0 {
-		p.rows = []string{v.paint(inkMuted, "Цепочка пуста.")}
-		return p
+	col.add("", v.paint(inkTitle, "Клавиши"))
+	for _, row := range [][2]string{
+		{"←→", "вкладки"},
+		{"↑↓", "выбор в списке"},
+		{"Enter", "главное действие, его название внизу"},
+		{"Esc", "назад"},
+		{"n", "новое поручение"},
+		{"e", "изменить роль агента на вкладке «Агенты»"},
+		{"Tab", "входящие или исходящие в почте"},
+		{"h", "эта справка"},
+		{"q", "выход, также Ctrl-C"},
+	} {
+		col.add("  " + v.paint(inkAccent, padRight(row[0], 7)) + fitText(row[1], width-9))
 	}
-	root := rows[0].message
-	p.title = fitText(textOrEmpty(root.Text), v.width/2)
-	p.right, p.rightInk = lowerFirst(state(listRecord{Message: root})), inkMuted
+	col.add("", v.paint(inkMuted, fitText("Буквы работают и в русской раскладке. Команды для агентов: arrow cli --help", width)))
+}
 
-	prefixes := treePrefixes(rows)
-	nameWidth := 0
-	for i, row := range rows {
-		nameWidth = max(nameWidth, textColumns(prefixes[i]+messageSender(row.message)+" → "+row.message.To))
+func (v workspaceView) logRow(line logLine, width int) string {
+	if line.stamp == "" && line.level == "" {
+		return fitText(line.text, width)
 	}
-	nameWidth = min(nameWidth, v.width/2)
-	selected := clampIndex(w.chainIndex, len(rows))
-	for i, row := range rows {
-		m := row.message
-		meta, ink := chatStatus(m)
-		if m.Type == types.MessageSteer {
-			meta, ink = "реплика", inkMuted
-		}
-		name := prefixes[i] + messageSender(m) + " → " + m.To
-		p.rows = append(p.rows, v.itemRow(i == selected, name, nameWidth, oneLine(m.Text), meta, ink))
-		if i == selected {
-			p.mark(len(p.rows) - 1)
-		}
+	level := strings.ToLower(line.level)
+	ink := inkMuted
+	switch line.level {
+	case "ERROR":
+		ink = inkError
+	case "WARN":
+		ink = inkNotice
 	}
+	text := fitText(line.text, max(0, width-16))
+	if line.level == "ERROR" {
+		text = v.paint(inkError, text)
+	}
+	return v.paint(inkMuted, padRight(line.stamp, 8)) + " " + v.paint(ink, padRight(level, 6)) + " " + text
+}
 
-	m := rows[selected].message
-	p.rows = append(p.rows, "", v.section(messageKind(m)+" · "+messageSender(m)+" → "+m.To))
-	p.rows = append(p.rows, flowText(textOrEmpty(m.Text), v.width)...)
-	p.rows = append(p.rows, v.paint(inkMuted, fitText(messageTimeline(m), v.width)))
-	return p
+func (v workspaceView) formBody(w *workspace) (workspaceBody, []workspaceHint) {
+	form := w.form
+	col := newColumn(nil)
+	col.add(v.paint(inkAccent, fitText(form.title, v.width)), "")
+	if form.replyTo != "" {
+		col.add(v.field("Ответ на", previewText(form.replyText), v.width)...)
+		col.add("")
+	}
+	hints := []workspaceHint{{key: "Ctrl-S", label: "сохранить", main: true}, {key: "Tab", label: "поле"}, {key: "Esc", label: "отменить"}}
+	for i, field := range form.fields {
+		label := "  " + field.label
+		value := field.value
+		ink := inkMuted
+		if i == form.index {
+			label, ink = "› "+field.label, inkAccent
+			value += "▏"
+			if field.multiline {
+				hints = []workspaceHint{{key: "Ctrl-S", label: "сохранить", main: true}, {key: "Ctrl-J", label: "строка"}, {key: "Esc", label: "отменить"}}
+			}
+		}
+		start := len(col.rows)
+		col.add(v.paint(ink, fitText(label, v.width)))
+		for _, line := range flowText(value, v.width-2) {
+			col.add("  " + line)
+		}
+		col.add("")
+		if i == form.index {
+			col.mark(start)
+		}
+	}
+	return workspaceBody{left: col}, hints
+}
+
+func messageTimeline(m engine.Message) string {
+	parts := []string{"отправлено " + shortStamp(m.SentAt)}
+	if m.ReceivedAt != nil {
+		parts = append(parts, "принято "+shortStamp(*m.ReceivedAt))
+	}
+	if m.RespondedAt != nil {
+		parts = append(parts, "итог "+shortStamp(*m.RespondedAt))
+	}
+	if m.AckAt != nil {
+		parts = append(parts, "подтверждено "+shortStamp(*m.AckAt))
+	}
+	if m.TimeoutAt != nil {
+		parts = append(parts, "срок "+shortStamp(*m.TimeoutAt))
+	}
+	if m.DeliveryState != nil && *m.DeliveryState == "rejected" {
+		parts = append(parts, "доставка отклонена")
+	}
+	return strings.Join(parts, " · ")
 }
 
 // treePrefixes draws the branches of a depth-first chain listing.
@@ -344,317 +563,6 @@ func treePrefixes(rows []chainRow) []string {
 		prefixes[i] = b.String()
 	}
 	return prefixes
-}
-
-func messageTimeline(m engine.Message) string {
-	parts := []string{"сохранено " + shortStamp(m.SentAt)}
-	if delivery := messageDelivery(m); delivery != "Нет отметки" {
-		parts = append(parts, lowerFirst(delivery))
-	}
-	if m.ReceivedAt != nil {
-		parts = append(parts, "принято "+shortStamp(*m.ReceivedAt))
-	}
-	if m.RespondedAt != nil {
-		parts = append(parts, "итог "+shortStamp(*m.RespondedAt))
-	}
-	if m.AckAt != nil {
-		parts = append(parts, "ACK "+shortStamp(*m.AckAt))
-	}
-	if m.TimeoutAt != nil {
-		parts = append(parts, "срок "+shortStamp(*m.TimeoutAt))
-	}
-	return strings.Join(parts, " · ")
-}
-
-func (v workspaceView) agentsPane(w *workspace) workspacePane {
-	p := newPane("Агенты")
-	p.hints = []string{"Enter открыть ящик", "/ команды", "Esc назад"}
-	if len(w.agents) == 0 {
-		p.rows = []string{v.paint(inkMuted, "Зарегистрированных агентов нет.")}
-		return p
-	}
-	selected := clampIndex(w.agentIndex, len(w.agents))
-	for i, agent := range w.agents {
-		marks := []string{agent.Harness}
-		switch {
-		case agent.ID == w.self.ID:
-			marks = append(marks, "моя сессия")
-		case agent.ID == w.mailbox:
-			marks = append(marks, "открыт")
-		}
-		meta := joinParts(marks...)
-		p.rows = append(p.rows, v.itemRow(i == selected, agent.ID, 22, agent.Role, meta, inkMuted))
-		if i == selected {
-			p.mark(len(p.rows) - 1)
-		}
-	}
-	agent := w.agents[selected]
-	if agent.Description != "" || agent.CWD != nil {
-		p.rows = append(p.rows, "", v.section(agent.ID))
-		if agent.Description != "" {
-			p.rows = append(p.rows, v.field("Описание", agent.Description)...)
-		}
-		if agent.CWD != nil {
-			p.rows = append(p.rows, v.field("Папка", *agent.CWD)...)
-		}
-	}
-	return p
-}
-
-func (v workspaceView) systemPane(w *workspace) workspacePane {
-	s := w.system
-	p := newPane("Система")
-	p.hints = []string{"↑↓ логи", "/ команды", "Esc назад"}
-
-	server := "API отвечает · " + localConnection()
-	if w.directoryError != "" {
-		server = "недоступен: " + w.directoryError
-	}
-	p.rows = append(p.rows, v.field("Сервер  ", server)...)
-	if s.statusErr != "" {
-		p.rows = append(p.rows, v.field("Сборка  ", s.statusErr)...)
-	} else {
-		build := localStamp(s.builtAt)
-		if len(s.revision) >= 7 {
-			build += " · " + s.revision[:7]
-		}
-		if s.dirty {
-			build += " · с незафиксированными изменениями"
-		}
-		p.rows = append(p.rows, v.field("Сборка  ", build)...)
-		cli := "не удалось сверить"
-		if s.cliMatch != nil && *s.cliMatch {
-			cli = "совпадает со сборкой"
-		} else if s.cliMatch != nil {
-			cli = "отличается от сборки · arrow update"
-		}
-		p.rows = append(p.rows, v.field("CLI     ", cli)...)
-	}
-	master := w.config["TELEGRAM_MASTER"]
-	if master == "" {
-		master = "не задан · / Telegram"
-	}
-	p.rows = append(p.rows, v.field("Мастер  ", masterAgentKey+" → "+master)...)
-	telegramLine := "не подключён · / Telegram"
-	if w.telegramConnected() {
-		telegramLine = s.telegramState()
-	}
-	p.rows = append(p.rows, v.field("Telegram", telegramLine)...)
-
-	title := fmt.Sprintf("Просрочки · %d", len(s.timeouts))
-	p.rows = append(p.rows, "", v.section(title))
-	switch {
-	case s.timeoutsErr != "":
-		p.rows = append(p.rows, v.paint(inkError, fitText(s.timeoutsErr, v.width)))
-	case len(s.timeouts) == 0:
-		p.rows = append(p.rows, v.paint(inkMuted, "Просроченных поручений нет."))
-	}
-	for i, m := range s.timeouts {
-		if i == 3 {
-			p.rows = append(p.rows, v.paint(inkMuted, fmt.Sprintf("и ещё %d", len(s.timeouts)-3)))
-			break
-		}
-		deadline := ""
-		if m.TimeoutAt != nil {
-			deadline = "срок " + shortStamp(*m.TimeoutAt)
-		}
-		p.rows = append(p.rows, v.itemRow(false, messageSender(m)+" → "+m.To, 26, oneLine(m.Text), deadline, inkNotice))
-	}
-
-	title = "Логи"
-	if s.errorsOnly {
-		title += " · только ошибки"
-	}
-	p.rows = append(p.rows, "", v.section(title))
-	if s.logErr != "" {
-		p.rows = append(p.rows, v.paint(inkError, fitText(s.logErr, v.width)))
-		return p
-	}
-	var logs []string
-	for _, line := range s.logs {
-		if s.errorsOnly && line.level != "ERROR" && line.level != "WARN" {
-			continue
-		}
-		logs = append(logs, v.logRow(line))
-	}
-	// Room for the journal is what the status block leaves; scroll counts from the newest line.
-	room := max(3, v.height-len(p.rows))
-	w.scroll = min(w.scroll, max(0, len(logs)-room))
-	end := len(logs) - w.scroll
-	p.rows = append(p.rows, logs[max(0, end-room):end]...)
-	if len(logs) == 0 {
-		p.rows = append(p.rows, v.paint(inkMuted, "Записей нет."))
-	}
-	return p
-}
-
-func (v workspaceView) logRow(line logLine) string {
-	if line.stamp == "" && line.level == "" {
-		return fitText(line.text, v.width)
-	}
-	level := strings.ToLower(line.level)
-	ink := inkMuted
-	switch line.level {
-	case "ERROR":
-		ink = inkError
-	case "WARN":
-		ink = inkNotice
-	}
-	text := fitText(line.text, max(0, v.width-16))
-	if line.level == "ERROR" {
-		text = v.paint(inkError, text)
-	}
-	return v.paint(inkMuted, padRight(line.stamp, 8)) + " " + v.paint(ink, padRight(level, 6)) + " " + text
-}
-
-func (v workspaceView) helpPane() workspacePane {
-	p := newPane("Arrow · справка")
-	p.hints = []string{"↑↓ прокрутка", "Esc назад"}
-	p.rows = append(p.rows, flowText("Arrow передаёт поручения между агентами и показывает, что с ними стало.", v.width)...)
-	p.rows = append(p.rows, "")
-	for _, row := range [][2]string{
-		{"Переписка", "написать агенту, ответить, подтвердить итог"},
-		{"Цепочка", "от исходного запроса до последнего ответа"},
-		{"Агенты", "кто зарегистрирован, чей ящик открыть"},
-		{"Система", "работает ли сервер, логи, просрочки"},
-		{"Telegram", "подключить бота, чтобы писать мастеру с телефона"},
-	} {
-		p.rows = append(p.rows, v.paint(inkAccent, padRight(row[0], 11))+" "+fitText(row[1], v.width-12))
-	}
-	p.rows = append(p.rows, "", v.paint(inkTitle, "Клавиши"))
-	for _, row := range [][2]string{
-		{"/", "найти агента или действие"},
-		{"Enter", "открыть или выполнить"},
-		{"Esc", "назад или очистить ввод"},
-		{"↑↓", "выбор"},
-		{"Ctrl-J", "новая строка в сообщении"},
-		{"Ctrl-C", "выход"},
-	} {
-		p.rows = append(p.rows, padRight(row[0], 8)+" "+fitText(row[1], v.width-9))
-	}
-	p.rows = append(p.rows, "")
-	p.rows = append(p.rows, flowText("В переписке текст без / уходит поручением открытому собеседнику. На других экранах ввод сразу ищет команды.", v.width)...)
-	p.rows = append(p.rows, "", v.paint(inkMuted, fitText("Команды для агентов: arrow cli --help", v.width)))
-	return p
-}
-
-func (v workspaceView) palettePane(w *workspace, base workspacePane) workspacePane {
-	p := newPane(base.title)
-	p.right, p.rightInk = base.right, base.rightInk
-	p.hints = []string{"↑↓ выбрать", "Enter выполнить", "Esc закрыть"}
-	entries := w.filteredPalette()
-	if len(entries) == 0 {
-		p.rows = []string{v.paint(inkMuted, "Ничего не найдено. Попробуйте «справка».")}
-		return p
-	}
-	w.paletteIndex = clampIndex(w.paletteIndex, len(entries))
-	grouped := w.paletteQuery() == ""
-	group := ""
-	for i, entry := range entries {
-		if grouped && entry.group != group {
-			if group != "" {
-				p.rows = append(p.rows, "")
-			}
-			group = entry.group
-			p.rows = append(p.rows, v.paint(inkMuted, entry.group))
-		}
-		p.rows = append(p.rows, v.itemRow(i == w.paletteIndex, entry.label, 22, entry.hint, "", ""))
-		if i == w.paletteIndex {
-			p.mark(len(p.rows) - 1)
-		}
-	}
-	return p
-}
-
-// itemRow aligns a name column, a text column and a right meta column.
-func (v workspaceView) itemRow(selected bool, name string, nameWidth int, text, meta, metaInk string) string {
-	inner := v.width - 2
-	nameWidth = min(nameWidth, inner)
-	meta = fitText(meta, inner/2)
-	metaWidth := textColumns(meta)
-	textWidth := inner - nameWidth - 2
-	if metaWidth > 0 {
-		textWidth -= metaWidth + 2
-	}
-	head := padRight(fitText(name, nameWidth), nameWidth)
-	if textWidth >= 8 {
-		head += "  " + padRight(fitText(text, textWidth), textWidth)
-	}
-	head = padRight(head, inner-metaWidth)
-	if selected {
-		return v.paint(inkSelection, "› "+head+meta)
-	}
-	if metaInk != "" {
-		meta = v.paint(metaInk, meta)
-	}
-	return "  " + head + meta
-}
-
-func (v workspaceView) field(label, value string) []string {
-	if value == "" {
-		value = "—"
-	}
-	prefix := label + "  "
-	if v.width < textColumns(prefix)+12 {
-		return append([]string{v.paint(inkMuted, fitText(label, v.width))}, flowText(value, v.width)...)
-	}
-	rows := flowText(value, v.width-textColumns(prefix))
-	rows[0] = v.paint(inkMuted, prefix) + rows[0]
-	for i := 1; i < len(rows); i++ {
-		rows[i] = strings.Repeat(" ", textColumns(prefix)) + rows[i]
-	}
-	return rows
-}
-
-// joinParts joins the non-empty parts with a middle dot.
-func joinParts(parts ...string) string {
-	var kept []string
-	for _, part := range parts {
-		if strings.TrimSpace(part) != "" {
-			kept = append(kept, part)
-		}
-	}
-	return strings.Join(kept, " · ")
-}
-
-// lowerFirst lowercases only the first letter, keeping terms such as ACK.
-func lowerFirst(s string) string {
-	r, size := utf8.DecodeRuneInString(s)
-	if r == utf8.RuneError || (size < len(s) && unicode.IsUpper([]rune(s[size:])[0])) {
-		return s
-	}
-	return string(unicode.ToLower(r)) + s[size:]
-}
-
-func padRight(s string, width int) string {
-	return s + strings.Repeat(" ", max(0, width-textColumns(s)))
-}
-
-func textOrEmpty(s string) string {
-	if strings.TrimSpace(s) == "" {
-		return "(без текста)"
-	}
-	return s
-}
-
-func localStamp(s string) string {
-	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-		return t.Local().Format("02.01 15:04")
-	}
-	return oneLine(s)
-}
-
-// shortStamp omits today's date.
-func shortStamp(s string) string {
-	t, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return oneLine(s)
-	}
-	t = t.Local()
-	if y, m, d := t.Date(); y == time.Now().Year() && m == time.Now().Month() && d == time.Now().Day() {
-		return t.Format("15:04")
-	}
-	return t.Format("02.01 15:04")
 }
 
 type chainRow struct {
@@ -696,32 +604,7 @@ func chainRows(messages []engine.Message) []chainRow {
 	for _, m := range messages {
 		visit(m, 0)
 	}
-
 	return rows
-}
-
-func messageDelivery(m engine.Message) string {
-	value := m.DeliveryState
-	if value == nil {
-		value = m.SteerState
-	}
-	if value == nil {
-		return "Нет отметки"
-	}
-	switch *value {
-	case "pending":
-		return "Ожидает отправки"
-	case "queued":
-		return "Передано транспорту"
-	case "applied":
-		return "Применено"
-	case "unknown":
-		return "Исход доставки неизвестен"
-	case "rejected":
-		return "Доставка отклонена"
-	default:
-		return oneLine(*value)
-	}
 }
 
 func messageKind(m engine.Message) string {
@@ -731,44 +614,35 @@ func messageKind(m engine.Message) string {
 	case types.MessageResponse:
 		return "Итог"
 	case types.MessageSteer:
-		return "Реплика"
+		return "Записка"
 	default:
 		return string(m.Type)
 	}
 }
 
-func (v workspaceView) formPane(w *workspace) workspacePane {
-	form := w.form
-	p := newPane(form.title)
-	p.hints = []string{"Tab поле", "Ctrl-S сохранить", "Esc отменить"}
-	if form.parentID != "" {
-		p.rows = append(p.rows, v.field("Источник", form.parentID)...)
+func textOrEmpty(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "(без текста)"
 	}
-	if form.replyTo != "" {
-		p.rows = append(p.rows, v.field("Ответ на", form.replyTo)...)
+	return s
+}
+
+func localStamp(s string) string {
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		return t.Local().Format("02.01 15:04")
 	}
-	if form.kind == 'e' {
-		p.rows = append(p.rows, v.field(w.session.harness, w.session.id)...)
+	return oneLine(s)
+}
+
+// shortStamp omits today's date.
+func shortStamp(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return oneLine(s)
 	}
-	for i, field := range form.fields {
-		label := "  " + field.label
-		value := field.value
-		if i == form.index {
-			label = "› " + field.label
-			value += "▏"
-			if field.multiline {
-				p.hints = []string{"Ctrl-J строка", "Ctrl-S сохранить", "Esc отменить"}
-			}
-		}
-		start := len(p.rows)
-		p.rows = append(p.rows, v.paint(inkTitle, fitText(label, v.width)))
-		p.rows = append(p.rows, flowText(value, v.width)...)
-		if i == form.index {
-			p.mark(start)
-		}
+	t = t.Local()
+	if y, m, d := t.Date(); y == time.Now().Year() && m == time.Now().Month() && d == time.Now().Day() {
+		return t.Format("15:04")
 	}
-	if form.kind == 's' {
-		p.rows = append(p.rows, v.paint(inkMuted, fmt.Sprintf("%d / 256", len([]rune(form.fields[len(form.fields)-1].value)))))
-	}
-	return p
+	return t.Format("02.01 15:04")
 }

@@ -30,6 +30,9 @@ definitions:
     type: object
   agents.updateAgentReq:
     properties:
+      agent_key:
+        example: reviewer
+        type: string
       cwd:
         $ref: '#/definitions/types.CWD'
       description:
@@ -379,6 +382,43 @@ paths:
       tags:
       - messages
   /api/v1/private/agents:
+    get:
+      description: 'Для окна владельца: harness, description и cwd каждого агента.
+        Ключи сессий не отдаются.'
+      parameters:
+      - description: 'Окно владельца: owner=<TOKEN>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.Agent'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Получить полный реестр агентов
+      tags:
+      - private
     post:
       consumes:
       - application/json
@@ -419,11 +459,54 @@ paths:
       tags:
       - private
   /api/v1/private/agents/{agent_key}:
+    get:
+      description: 'Для окна владельца: harness, description и cwd. Ключ сессии не
+        отдаётся.'
+      parameters:
+      - description: 'Окно владельца: owner=<TOKEN>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Адрес агента
+        in: path
+        name: agent_key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Получить полные данные агента
+      tags:
+      - private
     patch:
       consumes:
       - application/json
-      description: 'Меняет переданные поля агента. harness и session_id передаются
-        вместе: так агент, включая master-arrow, переводится на другую сессию.'
+      description: 'Меняет переданные поля агента. agent_key переименовывает агента
+        с сохранением истории; зарезервированные адреса (user, telegram, master-arrow,
+        arrow-codex, arrow-claude) не переименовываются и не занимаются, занятый адрес
+        даёт 409. harness и session_id передаются вместе: так агент, включая master-arrow,
+        переводится на другую сессию.'
       parameters:
       - description: Адрес агента
         in: path

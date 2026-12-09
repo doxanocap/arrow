@@ -68,6 +68,12 @@ func (c *Client) Agents(ctx context.Context) (Result, error) {
 	return c.request(ctx, http.MethodGet, apiPrefix+"/agents", nil, nil, http.StatusOK, false)
 }
 
+// OwnerAgents reads the full registry (harness, description, folder). The
+// engine answers only the owner window; others get 403.
+func (c *Client) OwnerAgents(ctx context.Context) (Result, error) {
+	return c.agentRequest(ctx, http.MethodGet, apiPrefix+"/private/agents", nil, nil, http.StatusOK)
+}
+
 func (c *Client) CurrentAgent(ctx context.Context) (Result, error) {
 	return c.agentRequest(ctx, http.MethodGet, apiPrefix+"/private/agents/me", nil, nil, http.StatusOK)
 }

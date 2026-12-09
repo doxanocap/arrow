@@ -15,18 +15,30 @@ import (
 	"github.com/doxanocap/arrow/cli/internal/clients/engine"
 )
 
-// screen is one view of the window; the palette and forms are drawn over it.
-type screen int
+// workspaceTab is one of the four tabs; forms and the first run are drawn over them.
+type workspaceTab int
 
 const (
-	screenHome screen = iota
-	screenChat
-	screenChain
-	screenAgents
-	screenSystem
-	screenHelp
-	screenTelegram
+	tabHome workspaceTab = iota
+	tabRequests
+	tabAgents
+	tabSettings
 )
+
+var tabTitles = []string{"Главная", "Поручения", "Агенты", "Настройки"}
+
+// settingsSection is one entry of the Settings list.
+type settingsSection int
+
+const (
+	sectionServer settingsSection = iota
+	sectionTelegram
+	sectionLogs
+	sectionTimeouts
+	sectionHelp
+)
+
+var settingsTitles = []string{"Сервер", "Telegram", "Журнал", "Просроченные", "Справка"}
 
 // ownerHarness marks the installation owner, who acts from the window as user.
 const ownerHarness = "owner"
@@ -34,6 +46,8 @@ const ownerHarness = "owner"
 const (
 	workspaceTick         = 2 * time.Second
 	workspaceRefreshEvery = 10 * time.Second
+	// feedLimit bounds the team traffic read on each refresh.
+	feedLimit = 1000
 )
 
 type workspace struct {
@@ -42,39 +56,56 @@ type workspace struct {
 	self         engine.Agent
 	identityHint string
 
-	screen  screen
+	tab     workspaceTab
 	agents  []engine.Agent
 	mailbox string
+	// history is the owner's mailbox, phone what was sent to the owner's phone,
+	// feed the whole team's traffic in the order it happened.
 	history []engine.Message
-	peer    string
+	phone   []engine.Message
+	feed    []engine.Message
 
-	homeIndex  int
-	chatIndex  int
-	chainIndex int
+	homeIndex int
+	homeTop   int
+
+	requestIndex int
+	requestID    string
+	chainIndex   int
+	chainFocus   bool
+	requestTop   int
+	chainTop     int
+
 	agentIndex int
-	chainFrom  screen
-	chainID    string
-	chain      []engine.Message
-	scroll     int
-	listTop    int
-	bodyPage   int
+	agentKey   string
+	mailFocus  bool
+	mailOut    bool
+	mailIndex  int
+	agentTop   int
+	mailTop    int
 
-	input        string
-	paletteIndex int
-	form         *workspaceForm
-	notice       string
-	system       systemState
-	telegram     telegramFlow
-	config       map[string]string
-	feed         []engine.Message
-	phone        []engine.Message
-	status       *engine.Status
-	configErr    string
-	quit         bool
+	section       settingsSection
+	settingsFocus bool
+	settingsTop   int
+	detailTop     int
+	scroll        int
+	restart       restartConfirm
+
+	bodyPage int
+	// narrow is set by the last draw: the tab then shows one column at a time.
+	narrow    bool
+	input     string
+	form      *workspaceForm
+	onboard   *onboarding
+	notice    string
+	system    systemState
+	telegram  telegramFlow
+	config    map[string]string
+	status    *engine.Status
+	configErr string
+	quit      bool
 
 	directoryError string
 	historyError   string
-	chainError     string
 	refreshedAt    time.Time
 }
 
@@ -85,11 +116,11 @@ func runWorkspace(ctx context.Context, in *os.File, out io.Writer) error {
 	}
 	defer client.Close()
 
-	w := workspace{client: client, screen: screenHome}
+	w := workspace{client: client}
 	client.SetIdentity("", clientVersion)
 	session, problem := currentSession()
 	// The window belongs to the owner: the installation token stands for user.
-	if token := nativeRuntime()["TOKEN"]; token != "" {
+	if token := ownerToken(); token != "" {
 		session, problem = sessionIdentity{harness: ownerHarness, id: token}, nil
 	}
 	switch {
@@ -118,8 +149,10 @@ func runWorkspace(ctx context.Context, in *os.File, out io.Writer) error {
 	}()
 	fmt.Fprint(out, "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b[?2004hЗагрузка Arrow…")
 	w.refresh(ctx)
+	// The first run checks the installation and offers Telegram once per launch
+	// until a bot is connected.
 	if w.configErr == "" && !w.telegramConnected() {
-		w.openTelegram(ctx)
+		w.startOnboarding()
 	}
 
 	// The reader goroutine stops sending once the window has closed; its blocked
@@ -151,13 +184,13 @@ func runWorkspace(ctx context.Context, in *os.File, out io.Writer) error {
 	}
 }
 
-// tick keeps the window current without moving the selection or the input.
+// tick keeps the window current without moving the selection.
 func (w *workspace) tick(ctx context.Context) {
 	w.telegramTick(ctx)
 	if w.form != nil {
 		return
 	}
-	if w.screen == screenSystem {
+	if w.tab == tabSettings {
 		w.readSystem(ctx, false)
 	}
 	if time.Since(w.refreshedAt) >= workspaceRefreshEvery {
@@ -165,81 +198,43 @@ func (w *workspace) tick(ctx context.Context) {
 	}
 }
 
-func (w *workspace) open(ctx context.Context, next screen) {
-	w.screen = next
-	w.input, w.paletteIndex = "", 0
-	w.scroll, w.listTop = 0, 0
-	switch next {
-	case screenAgents:
-		w.agentIndex = max(0, slices.IndexFunc(w.agents, func(agent engine.Agent) bool { return agent.ID == w.mailbox }))
-	case screenSystem:
+func (w *workspace) openTab(ctx context.Context, next workspaceTab) {
+	w.tab = next
+	w.chainFocus, w.mailFocus, w.settingsFocus = false, false, false
+	w.restart = restartConfirm{}
+	if next == tabSettings {
 		w.readSystem(ctx, true)
 	}
 }
 
-// back follows the reading path: chain to chat, chat to home, other screens to home.
-func (w *workspace) back(ctx context.Context) {
-	switch w.screen {
-	case screenHome:
+// switchTab moves left or right along the tab bar, wrapping at the ends.
+func (w *workspace) switchTab(ctx context.Context, delta int) {
+	if w.telegram.busy() {
+		w.notice = "Сначала завершите или отмените подключение Telegram."
 		return
-	case screenTelegram:
+	}
+	count := len(tabTitles)
+	w.openTab(ctx, workspaceTab((int(w.tab)+delta+count)%count))
+}
+
+// back leaves the detail for its list, then the tab for Home.
+func (w *workspace) back(ctx context.Context) {
+	switch {
+	case w.restart.open:
+		w.restart = restartConfirm{}
+	case w.tab == tabSettings && w.section == sectionTelegram && w.telegram.step != telegramIdle:
 		if w.telegram.step != telegramRestart {
 			w.telegram = telegramFlow{}
 		}
-		w.screen = screenHome
-	case screenChain:
-		w.chainID, w.chain = "", nil
-		w.screen = w.chainFrom
-		if w.screen == screenChain {
-			w.screen = screenChat
-		}
-	default:
-		w.screen = screenHome
+	case w.chainFocus:
+		w.chainFocus = false
+	case w.mailFocus:
+		w.mailFocus = false
+	case w.settingsFocus:
+		w.settingsFocus = false
+	case w.tab != tabHome:
+		w.openTab(ctx, tabHome)
 	}
-	w.scroll, w.listTop = 0, 0
-}
-
-func (w *workspace) openChat(peer string, selected string) {
-	w.peer = peer
-	w.screen = screenChat
-	w.input, w.paletteIndex = "", 0
-	w.listTop = 0
-	rows := w.chatMessages()
-	w.chatIndex = len(rows) - 1
-	for i, m := range rows {
-		if m.ID == selected {
-			w.chatIndex = i
-		}
-	}
-}
-
-func (w *workspace) openChain(ctx context.Context, m engine.Message) {
-	// A steer outside a request has no chain; it opens on its own.
-	if m.RequestID == nil || *m.RequestID == "" {
-		w.chainID, w.chain, w.chainError, w.chainIndex = "", []engine.Message{m}, "", 0
-		if w.screen != screenChain {
-			w.chainFrom = w.screen
-		}
-		w.screen = screenChain
-		w.input, w.paletteIndex = "", 0
-		w.scroll, w.listTop = 0, 0
-		return
-	}
-	w.chainID = *m.RequestID
-	if w.screen != screenChain {
-		w.chainFrom = w.screen
-	}
-	w.screen = screenChain
-	w.input, w.paletteIndex = "", 0
-	w.scroll, w.listTop = 0, 0
-	w.readChain(ctx, m.ID)
-}
-
-func (w *workspace) openMailbox(ctx context.Context, key string) {
-	w.mailbox, w.peer = key, ""
-	w.homeIndex = 0
-	w.readHistory(ctx)
-	w.open(ctx, screenHome)
 }
 
 func (w *workspace) refresh(ctx context.Context) {
@@ -255,9 +250,18 @@ func (w *workspace) refresh(ctx context.Context) {
 	w.readIdentity(ctx)
 
 	var agents []engine.Agent
-	result, err := w.client.Agents(ctx)
+	// The window reads the full registry as the owner and falls back to the
+	// public one (address and role) when the engine refuses or is older.
+	result, err := w.client.OwnerAgents(ctx)
 	if err == nil {
 		err = json.Unmarshal(result.Body, &agents)
+	}
+	if err != nil {
+		agents = nil
+		result, err = w.client.Agents(ctx)
+		if err == nil {
+			err = json.Unmarshal(result.Body, &agents)
+		}
 	}
 	if err != nil {
 		w.directoryError = workspaceError(err)
@@ -270,29 +274,36 @@ func (w *workspace) refresh(ctx context.Context) {
 			break
 		}
 	}
-	if !slices.ContainsFunc(w.agents, func(agent engine.Agent) bool { return agent.ID == w.mailbox }) {
-		w.mailbox = w.self.ID
-		if w.mailbox == "" && len(w.agents) > 0 {
-			w.mailbox = w.agents[0].ID
-			if slices.ContainsFunc(w.agents, func(agent engine.Agent) bool { return agent.ID == "user" }) {
-				w.mailbox = "user"
-			}
-		}
+	w.mailbox = w.self.ID
+	if w.mailbox == "" && slices.ContainsFunc(w.agents, func(agent engine.Agent) bool { return agent.ID == ownerAgentKey }) {
+		w.mailbox = ownerAgentKey
 	}
 
-	selected, _ := w.selectedMessage()
+	w.historyError = ""
 	w.readHistory(ctx)
-	w.feed, w.phone = nil, nil
-	if w.teamView() {
-		w.readFeed(ctx)
+	w.readFeed(ctx)
+	w.keepSelection()
+}
+
+// keepSelection follows the selected request and agent by key, not by position,
+// so new traffic does not move what the owner is reading.
+func (w *workspace) keepSelection() {
+	roots := w.requestRoots()
+	if i := slices.IndexFunc(roots, func(r requestRoot) bool { return r.id == w.requestID }); i >= 0 {
+		w.requestIndex = i
+	} else {
+		w.requestIndex = clampIndex(w.requestIndex, len(roots))
 	}
-	if w.screen == screenChain {
-		w.readChain(ctx, selected.ID)
-	} else if w.screen == screenChat {
-		rows := w.chatMessages()
-		if i := slices.IndexFunc(rows, func(m engine.Message) bool { return m.ID == selected.ID }); i >= 0 {
-			w.chatIndex = i
-		}
+	if len(roots) > 0 {
+		w.requestID = roots[w.requestIndex].id
+	}
+	if i := slices.IndexFunc(w.agents, func(a engine.Agent) bool { return a.ID == w.agentKey }); i >= 0 {
+		w.agentIndex = i
+	} else {
+		w.agentIndex = clampIndex(w.agentIndex, len(w.agents))
+	}
+	if len(w.agents) > 0 {
+		w.agentKey = w.agents[w.agentIndex].ID
 	}
 }
 
@@ -300,7 +311,7 @@ func (w *workspace) readIdentity(ctx context.Context) {
 	w.self = engine.Agent{}
 	if w.session.id == "" {
 		if w.identityHint == "" {
-			w.identityHint = "Сессия чата не задана. Доступен просмотр."
+			w.identityHint = "Сессия не задана: доступен только просмотр."
 		}
 		return
 	}
@@ -315,7 +326,7 @@ func (w *workspace) readIdentity(ctx context.Context) {
 		if w.session.harness == ownerHarness {
 			w.identityHint = "Сервер пока не принимает действия владельца: доступен просмотр."
 		} else if errors.As(err, &apiError) && apiError.StatusCode == 404 {
-			w.identityHint = "Сессия не зарегистрирована. / регистрация."
+			w.identityHint = "Сессия не зарегистрирована: доступен только просмотр."
 		} else {
 			w.identityHint = workspaceError(err)
 		}
@@ -323,7 +334,7 @@ func (w *workspace) readIdentity(ctx context.Context) {
 }
 
 func (w *workspace) readHistory(ctx context.Context) {
-	w.history, w.historyError = nil, ""
+	w.history = nil
 	if w.mailbox == "" {
 		return
 	}
@@ -335,28 +346,6 @@ func (w *workspace) readHistory(ctx context.Context) {
 		return
 	}
 	w.history = rows
-}
-
-func (w *workspace) readChain(ctx context.Context, selected string) {
-	if w.chainID == "" {
-		return
-	}
-	w.chain, w.chainError = nil, ""
-	rows, err := readWorkspacePages(ctx, func(ctx context.Context, page engine.Page) (engine.Result, error) {
-		return w.client.RequestMessages(ctx, w.chainID, page)
-	})
-	if err != nil {
-		w.chainError = workspaceError(err)
-		return
-	}
-	w.chain = rows
-	w.chainIndex = 0
-	for i, row := range chainRows(rows) {
-		if row.message.ID == selected {
-			w.chainIndex = i
-			break
-		}
-	}
 }
 
 func readWorkspacePages(ctx context.Context, load func(context.Context, engine.Page) (engine.Result, error)) ([]engine.Message, error) {
@@ -387,18 +376,40 @@ func readWorkspacePages(ctx context.Context, load func(context.Context, engine.P
 	}
 }
 
-func (w *workspace) navigate(delta int) {
-	switch w.screen {
-	case screenHome:
-		w.homeIndex = clampIndex(w.homeIndex+delta, len(w.homeEntries()))
-	case screenChat:
-		w.chatIndex = clampIndex(w.chatIndex+delta, len(w.chatMessages()))
-	case screenChain:
-		w.chainIndex = clampIndex(w.chainIndex+delta, len(w.chain))
-	case screenAgents:
+// move changes the selection in the focused list of the current tab.
+func (w *workspace) move(delta int) {
+	switch w.tab {
+	case tabHome:
+		w.homeIndex = clampIndex(w.homeIndex+delta, len(w.waitingItems()))
+	case tabRequests:
+		if w.chainFocus {
+			w.chainIndex = clampIndex(w.chainIndex+delta, len(w.selectedChain()))
+			return
+		}
+		roots := w.requestRoots()
+		w.requestIndex = clampIndex(w.requestIndex+delta, len(roots))
+		if len(roots) > 0 {
+			w.requestID = roots[w.requestIndex].id
+		}
+		w.chainIndex, w.chainTop = 0, 0
+	case tabAgents:
+		if w.mailFocus {
+			w.mailIndex = clampIndex(w.mailIndex+delta, len(w.agentMail()))
+			return
+		}
 		w.agentIndex = clampIndex(w.agentIndex+delta, len(w.agents))
-	default:
-		w.scroll = max(0, w.scroll+delta)
+		if len(w.agents) > 0 {
+			w.agentKey = w.agents[w.agentIndex].ID
+		}
+		w.mailIndex, w.mailTop = 0, 0
+	case tabSettings:
+		if w.settingsFocus {
+			w.scroll = max(0, w.scroll-delta)
+			return
+		}
+		w.section = settingsSection(clampIndex(int(w.section)+delta, len(settingsTitles)))
+		w.scroll, w.detailTop = 0, 0
+		w.restart = restartConfirm{}
 	}
 }
 
@@ -406,34 +417,36 @@ func (w *workspace) canAct() bool {
 	return w.directoryError == "" && w.self.ID != "" && w.mailbox == w.self.ID
 }
 
+// selectedMessage is the message the main action applies to: a chain node in focus.
 func (w *workspace) selectedMessage() (engine.Message, bool) {
-	switch w.screen {
-	case screenChain:
-		rows := chainRows(w.chain)
-		if len(rows) == 0 {
-			return engine.Message{}, false
-		}
-		return rows[clampIndex(w.chainIndex, len(rows))].message, true
-	case screenChat:
-		rows := w.chatMessages()
-		if len(rows) == 0 {
-			return engine.Message{}, false
-		}
-		return rows[clampIndex(w.chatIndex, len(rows))], true
-	default:
+	if w.tab != tabRequests || !w.chainFocus {
 		return engine.Message{}, false
 	}
+	rows := w.selectedChain()
+	if len(rows) == 0 {
+		return engine.Message{}, false
+	}
+	return rows[clampIndex(w.chainIndex, len(rows))].message, true
 }
 
-// chatMessages returns the open conversation in the order it happened.
-func (w *workspace) chatMessages() []engine.Message {
-	var rows []engine.Message
-	for _, m := range w.history {
-		if messagePeer(m, w.mailbox) == w.peer {
-			rows = append(rows, m)
+// openRequest shows a message inside its request on the Requests tab.
+func (w *workspace) openRequest(ctx context.Context, m engine.Message) {
+	if m.RequestID == nil || *m.RequestID == "" {
+		w.notice = "Это записка вне поручения: её текст виден в почте агента."
+		return
+	}
+	w.openTab(ctx, tabRequests)
+	w.requestID = *m.RequestID
+	roots := w.requestRoots()
+	if i := slices.IndexFunc(roots, func(r requestRoot) bool { return r.id == w.requestID }); i >= 0 {
+		w.requestIndex = i
+	}
+	w.chainFocus, w.chainIndex, w.chainTop = true, 0, 0
+	for i, row := range w.selectedChain() {
+		if row.message.ID == m.ID {
+			w.chainIndex = i
 		}
 	}
-	return rows
 }
 
 func messageSender(m engine.Message) string {
@@ -443,17 +456,12 @@ func messageSender(m engine.Message) string {
 	return m.From
 }
 
-func messagePeer(m engine.Message, mailbox string) string {
-	if messageSender(m) == mailbox {
-		return m.To
-	}
-	return messageSender(m)
-}
-
 func workspaceError(err error) string {
 	var apiError *engine.Error
 	if errors.As(err, &apiError) {
 		switch apiError.StatusCode {
+		case 403:
+			return "Сервер не разрешил это действие."
 		case 404:
 			return "Сессия, участник или сообщение не найдены."
 		case 409:

@@ -71,11 +71,16 @@ func Run(ctx context.Context) error {
 		"build_time", versions.Date,
 	)
 
-	template, err := templates.InitTemplate()
+	return RunConfig(ctx, *cfg)
+}
+
+// RunConfig starts the server from a ready configuration and stops with ctx.
+func RunConfig(ctx context.Context, cfg config.Config) error {
+	template, err := templates.Load(cfg.App.TemplatesPath)
 	if err != nil {
 		return errtrace.Wrap(err)
 	}
-	app, err := newApp(ctx, *cfg, template)
+	app, err := newApp(ctx, cfg, template)
 	if err != nil {
 		return errtrace.Wrap(err)
 	}
@@ -103,7 +108,7 @@ func (a *App) Serve(ctx context.Context) error {
 	agentService := agents.NewService(a.storage.SQLite(), map[types.Harness]agentcontracts.SessionClient{
 		types.HarnessCodex:  codexClient,
 		types.HarnessClaude: claudeClient,
-	})
+	}).WithStateDir(cfg.App.StateDir)
 
 	tgClient, err := telegramclient.New(cfg.Telegram)
 	if err != nil && cfg.Telegram.Enabled() {

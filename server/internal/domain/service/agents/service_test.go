@@ -101,6 +101,21 @@ func TestUpdate(t *testing.T) {
 		}
 	})
 
+	t.Run("переименование возвращает агента под новым адресом", func(t *testing.T) {
+		env := newTenv(t)
+		env.repo.count = 1
+		key := types.AgentKey("critic")
+
+		agent, err := env.service.Update(env.ctx, env.input.Key, dto.AgentUpdate{Key: &key})
+
+		if err != nil {
+			t.Fatal(err)
+		}
+		if agent.Key() != key {
+			t.Fatalf("agent_key = %q, want %q", agent.Key(), key)
+		}
+	})
+
 	for _, tc := range []struct {
 		name   string
 		count  int64
@@ -109,6 +124,7 @@ func TestUpdate(t *testing.T) {
 	}{
 		{"неизвестный ключ возвращает 404", 0, nil, http.StatusNotFound},
 		{"занятая сессия возвращает конфликт", 0, errs.ErrAgentSessionConflict, http.StatusConflict},
+		{"занятый адрес возвращает конфликт", 0, errs.ErrAgentKeyConflict, http.StatusConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newTenv(t)

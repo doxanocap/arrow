@@ -48,8 +48,9 @@ func InitConfig() (*Config, error) {
 	return cfg, nil
 }
 
-func MasterCWD() (types.CWD, error) {
-	path := os.Getenv("DEPLOY_STATE")
+// MasterCWD is the folder of the built-in agents: stateDir, or the working directory when empty.
+func MasterCWD(stateDir string) (types.CWD, error) {
+	path := stateDir
 	if path == "" {
 		var err error
 		path, err = os.Getwd()

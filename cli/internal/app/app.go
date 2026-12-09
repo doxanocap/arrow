@@ -49,7 +49,7 @@ func usageFailure(message string) *failure {
 // Run keeps API JSON on stdout and machine-readable diagnostics on stderr.
 // It neither retries a request nor performs implicit ACK or pagination.
 func Run(ctx context.Context, args []string, input io.Reader, output, diagnostic io.Writer) int {
-	if handled, code := runLocal(ctx, args, output, diagnostic); handled {
+	if handled, code := runManage(ctx, args, input, output, diagnostic); handled {
 		return code
 	}
 	cliGroup := len(args) > 0 && args[0] == "cli"
