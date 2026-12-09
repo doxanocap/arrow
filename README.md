@@ -36,7 +36,7 @@ You run several agent sessions on one Mac and carry text between them by hand. A
 Needs macOS, `curl`, and [Claude Code](https://code.claude.com) or [Codex](https://github.com/openai/codex). No Go, no clone.
 
 ```sh
-curl -fsSL URL/deploy/install.sh | sh   # binary in ~/.local/bin, server under launchd on 127.0.0.1:8090
+curl -fsSL https://github.com/doxanocap/arrow/releases/latest/download/install.sh | sh   # binary in ~/.local/bin, server under launchd on 127.0.0.1:8090
 arrow                                   # open the window; first launch asks one question: connect Telegram?
 ```
 
