@@ -1,10 +1,12 @@
 #!/bin/sh
 # Installs the Arrow binary and runs "arrow update". Nothing else.
-#   ARROW_SOURCE=<folder or URL with the release files> sh install.sh
+#   sh install.sh                                   (files from the GitHub release)
+#   ARROW_SOURCE=<folder or URL> sh install.sh      (another source, for tests)
 # VERSION and the checksums are written by deploy/dist.sh and deploy/publish.sh.
 set -eu
 
 VERSION="dev"
+DEFAULT_SOURCE=""
 SHA_ARM64=""
 SHA_AMD64=""
 
@@ -17,7 +19,8 @@ case "$(uname -m)" in
     *) fail "unsupported processor: $(uname -m)" ;;
 esac
 [ "$VERSION" != dev ] && [ -n "$want" ] || fail "this install.sh is a template; use the one from dist/ or a release"
-[ -n "${ARROW_SOURCE:-}" ] || fail "set ARROW_SOURCE to the folder or URL with the release files"
+ARROW_SOURCE=${ARROW_SOURCE:-$DEFAULT_SOURCE}
+[ -n "$ARROW_SOURCE" ] || fail "set ARROW_SOURCE to the folder or URL with the release files"
 [ -n "${HOME:-}" ] || fail "HOME is not set"
 
 name="arrow_${VERSION}_darwin_${arch}.tar.gz"

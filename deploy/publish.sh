@@ -11,7 +11,7 @@ cd "$root"
 
 [ -f dist/install.sh ] && [ "$(cat dist/latest)" = "$version" ] || { echo "publish: dist/ does not hold version $version" >&2; exit 1; }
 
-# The install address is the raw install.sh of this tag in the origin repository.
+# The install address is install.sh of the latest GitHub release of origin.
 remote=$(git remote get-url origin)
 case "$remote" in
     git@github.com:*) slug=${remote#git@github.com:} ;;
@@ -19,13 +19,13 @@ case "$remote" in
     *) echo "publish: origin is not a github.com repository: cannot build the install address" >&2; exit 1 ;;
 esac
 slug=${slug%.git}
-base="https://raw.githubusercontent.com/$slug/v$version"
+url="https://github.com/$slug/releases/latest/download/install.sh"
 
 git checkout -b "release/v$version"
 cp dist/install.sh deploy/install.sh
-# The placeholder "URL" in the first release, the previous address afterwards.
+# The placeholder "URL/deploy/install.sh" in the first release, the same address afterwards.
 for doc in INSTALL.md README.md; do
-    sed -E "s#(URL|https://raw\\.githubusercontent\\.com/[A-Za-z0-9._/-]+)/deploy/install\\.sh#$base/deploy/install.sh#g" "$doc" > "$doc.tmp"
+    sed -E "s#(URL/deploy/install\.sh|https://github\.com/[A-Za-z0-9._/-]+/releases/latest/download/install\.sh)#$url#g" "$doc" > "$doc.tmp"
     mv "$doc.tmp" "$doc"
 done
 git add deploy/install.sh INSTALL.md README.md

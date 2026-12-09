@@ -63,7 +63,11 @@ func updateInstall(ctx context.Context, yes bool, in io.Reader, out io.Writer) e
 	// 1. The new binary: a newer release from ARROW_SOURCE, or this binary
 	// itself when nothing is installed yet.
 	newBinary, newVersion := "", clientVersion
-	if raw := os.Getenv("ARROW_SOURCE"); raw != "" {
+	raw := os.Getenv("ARROW_SOURCE")
+	if raw == "" {
+		raw = clientSource
+	}
+	if raw != "" {
 		source, err := newUpdateSource(raw)
 		if err != nil {
 			return err

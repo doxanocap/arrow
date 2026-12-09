@@ -11,6 +11,9 @@ var (
 	clientVersion = "dev"
 	clientCommit  = ""
 	clientBuilt   = ""
+	// clientSource is where arrow update looks for releases when ARROW_SOURCE is
+	// not set. Only deploy/dist.sh sets it; a development build has none.
+	clientSource = ""
 )
 
 const (
