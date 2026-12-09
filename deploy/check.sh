@@ -21,12 +21,12 @@ git rev-parse -q --verify "refs/heads/release/v$version" >/dev/null && fail "bra
 # The version lives in the tag and in the filled copy of deploy/install.sh on the release branch.
 # On main the template keeps VERSION="dev" and no file pins a release download address.
 grep -q '^VERSION="dev"$' deploy/install.sh || fail 'deploy/install.sh on main must keep VERSION="dev"'
-pinned=$(git ls-files -z | xargs -0 grep -InE 'releases/download/v[0-9]' 2>/dev/null | grep -v '^deploy/check.sh:' || true)
+pinned=$(git ls-files -z | xargs -0 grep -InE 'releases/download/v[0-9]' 2>/dev/null | grep -v '^deploy/check.sh:' | grep -v '/Users/me/' || true)
 [ -z "$pinned" ] || { printf '%s\n' "$pinned" >&2; fail "a file pins a release version; use releases/latest/download"; }
 
 cmp -s docs/SKILL.md cli/internal/app/skill/SKILL.md || fail "cli/internal/app/skill/SKILL.md differs from docs/SKILL.md; run make build"
 
-# Tracked files only; this script and the placeholder patterns are excluded.
+# Tracked files only; this script and the placeholder path /Users/me/ (swagger examples) are excluded.
 leaks=$(git ls-files -z | xargs -0 grep -InE \
     -e '/Users/[A-Za-z0-9._-]+' \
     -e '[0-9]{8,10}:[A-Za-z0-9_-]{35}' \
