@@ -5,10 +5,10 @@
 # VERSION and the checksums are written by deploy/dist.sh and deploy/publish.sh.
 set -eu
 
-VERSION="dev"
-DEFAULT_SOURCE=""
-SHA_ARM64=""
-SHA_AMD64=""
+VERSION="0.1.0"
+DEFAULT_SOURCE="https://github.com/doxanocap/arrow/releases/latest/download"
+SHA_ARM64="692fc7f5a1059e0ed32868ffd4206d610c3f717ec33d2cc20fb805d3f2818371"
+SHA_AMD64="76b3108a9b8c8d19faee0b27f95c2f84b98e3b723ee8e05e204ea21e3ddad9c8"
 
 fail() { echo "arrow install: $*" >&2; exit 1; }
 
