@@ -22,14 +22,15 @@ import (
 //
 //	@Summary		Send a request, a note or a final response
 //	@Description	Give to for a new message or reply_to for a final response. parent_uid links the new message to its source; a steer of up to 256 characters bypasses the queue.
-//	@Tags			private
+//	@Tags			agent
 //	@Param			X-Session-Key	header	string	true	"Session: codex=<session_key> or claude=<UUID>"
 //	@Accept			json
 //	@Produce		json
 //	@Param			body				body		sendMessageReq	true	"Recipients, text and an optional timeout in seconds"
 //	@Success		200					{object}	models.SendResult
 //	@Failure		400,404,409,413,500	{object}	errs.HTTPError
-//	@Router			/api/v1/private/messages/send [post]
+//	@Router			/api/v1/agent/messages/send [post]
+//	@Router			/api/v1/user/messages/send [post]
 func (c *Controller) PostMessage() echo.HandlerFunc {
 	return func(ectx echo.Context) error {
 		in, err := handlePostMessageIn(ectx)

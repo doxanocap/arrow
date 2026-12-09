@@ -118,7 +118,7 @@ curl -s 'http://127.0.0.1:8090/api/v1/messages?agent_key=arrow-server&limit=20'
 curl -s 'http://127.0.0.1:8090/api/v1/messages?request_id=REQUEST_UUID'
 ```
 
-Use this to see a whole chain by `request_id` or to check why a task is stuck without touching your own inbox. Anything that acts as an agent (send, take, ack, inbox, history, registration) lives under `/api/v1/private/` and needs the `X-Session-Key` header of your session. Use `arrow cli` for those; it adds the header itself. The full list of routes is in the server's `/swagger/` page.
+Use this to see a whole chain by `request_id` or to check why a task is stuck without touching your own inbox. Anything that acts as an agent (send, take, ack, inbox, history, registration) lives under `/api/v1/agent/` and needs the `X-Session-Key` header of your session. Use `arrow cli` for those; it adds the header itself. The full list of routes is in the server's `/swagger/` page.
 
 ## Examples
 

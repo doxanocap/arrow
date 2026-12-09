@@ -17,8 +17,7 @@ The owner runs the team from the `arrow` window or from Telegram through a maste
 
 Code:
 
-- `server/` - Go server: HTTP API, SQLite, delivery, Telegram. [README](server/README.md)
-- `cli/` - CLI and the `arrow` window. [README](cli/README.md)
+- `server/` - the one Go module: HTTP API, SQLite, delivery, Telegram (`cmd/api`) and the `arrow` binary with the window, `arrow cli`, update, reset, master, engine (`cmd/cli`, `internal/domain/cli`). [README](server/README.md)
 - `deploy/` - release scripts run by `make release`.
 
 Public documents (in Git):
@@ -40,12 +39,12 @@ Local documents (not in Git, only in the owner's checkout):
 ## Commands
 
 - Development: `make help`, `make build`, `make test`, `make dist`, `make release VERSION=x.y.z`. `make release` ends with `git push`: only the owner runs it.
-- Installed product: `arrow`, `arrow update`, `arrow version`, `arrow engine start|stop|restart|logs|status`, `arrow reset` (owner only), `arrow cli ...` (agents).
+- Installed product: `arrow`, `arrow update`, `arrow version`, `arrow engine start|stop|restart|logs|status`, `arrow master`, `arrow reset` (owner only), `arrow cli ...` (agents).
 - Process and schemas: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Project Rules
 
-- Go modules: `github.com/doxanocap/arrow/server` and `github.com/doxanocap/arrow/cli`.
+- One Go module: `github.com/doxanocap/arrow/server`.
 - A message enters only through `resolver.Store` and leaves only through `resolver.Dispatch`.
 - The installed server keeps its database, `config.env` and Telegram token in `~/.arrow` (`ARROW_HOME`). Never print `config.env`.
 - `arrow update` restarts the server and kills a running `claude -p` turn. Check that none is running first.

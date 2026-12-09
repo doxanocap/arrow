@@ -18,7 +18,7 @@ arrow version --json | jq '{version, ready: .server.ready, address: .server.addr
 arrow cli --help
 arrow cli agents
 curl -fsS http://127.0.0.1:8090/swagger/doc.json |
-  jq -e '.paths | has("/api/v1/private/messages/send")'
+  jq -e '.paths | has("/api/v1/agent/messages/send")'
 ```
 
 Expect `ready: true`, the expected version, the `send --reply_to` command in the help, and the new send route in Swagger. For an install on another port, take the address from `arrow version`.
@@ -81,8 +81,6 @@ Check on a local Arrow with a connected Telegram bot and a dedicated `qa-approva
 Run both branches on separate requests. In the report put the install address, the version, the request UID, the notes to the owner, the decisions and how they were passed to the agent. Check the chain and the shared `request_id` in the history. The scenario checks approval through Arrow messages. The Codex system permission window needs a separate scenario.
 
 ## Automated checks
-
-`make -C server test-integration` checks the route of a request and of both decisions over HTTP, with a temporary SQLite and local stubs for Telegram and Codex.
 
 `make test` runs the tests of the server and the client. The old `make -C archive/test integration` was written for the previous API and the built-in `CODEX_BINARY=stub`, which the current server rejects. Its result does not apply to the current version.
 

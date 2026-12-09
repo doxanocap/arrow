@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 # dist and release take an explicit semantic version; build uses "dev".
 VERSION ?=
-APP_PKG := github.com/doxanocap/arrow/cli/internal/app
+APP_PKG := github.com/doxanocap/arrow/server/internal/domain/cli/home
 
 .PHONY: help build test dist release
 help:
@@ -12,15 +12,14 @@ help:
 	  'make release VERSION=x.y.z  Full release with git push. Owner only.'
 
 build:
-	cp docs/SKILL.md cli/internal/app/skill/SKILL.md
+	cp docs/SKILL.md server/internal/domain/cli/install/skill/SKILL.md
 	mkdir -p bin
-	cd cli && go build -ldflags "-X '$(APP_PKG).clientVersion=$(or $(VERSION),dev)'" -o ../bin/arrow ./cmd/arrow
+	cd server && go build -ldflags "-X '$(APP_PKG).ClientVersion=$(or $(VERSION),dev)'" -o ../bin/arrow ./cmd/cli
 
 test:
-	cp docs/SKILL.md cli/internal/app/skill/SKILL.md
+	cp docs/SKILL.md server/internal/domain/cli/install/skill/SKILL.md
 	$(MAKE) -C server test
-	$(MAKE) -C cli test
-
+	
 dist:
 	@test -n "$(VERSION)" || { echo 'make dist: set VERSION=x.y.z' >&2; exit 2; }
 	/bin/sh deploy/dist.sh "$(VERSION)"

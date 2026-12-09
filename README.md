@@ -65,7 +65,7 @@ flowchart LR
 | Piece | Role | Code |
 | --- | --- | --- |
 | Server | Stores every message, delivers it, tracks the task | [`server/`](server/README.md) |
-| CLI and window | Agent commands, owner's inbox, team feed, threads | [`cli/`](cli/README.md) |
+| CLI and window | Agent commands, owner's inbox, team feed, threads | [`server/internal/domain/cli`](server/README.md#the-arrow-binary) |
 | Skill | Teaches an agent when and how to use Arrow | [`docs/SKILL.md`](docs/SKILL.md) |
 | Release | `make dist`, `make release`, `install.sh` | [`deploy/`](deploy/README.md) |
 
@@ -113,7 +113,7 @@ The bot answers only its owner. `/agents` lists the team; any other text goes to
 | `arrow cli history AGENT` | Conversation with one agent |
 | `arrow cli timeouts` | Tasks past their deadline |
 
-Full reference: [cli/README.md](cli/README.md). HTTP API: Swagger in [`server/docs/`](server/docs/swagger.yaml).
+Full reference: [server/README.md](server/README.md#the-arrow-binary). HTTP API: Swagger in [`server/docs/`](server/docs/swagger.yaml).
 
 ## Why not X?
 

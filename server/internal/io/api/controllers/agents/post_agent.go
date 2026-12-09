@@ -27,14 +27,14 @@ type registerAgentReq struct {
 // PostAgent godoc
 //
 //	@Summary		Register an agent session
-//	@Description	Creates an agent for a session that is not registered yet. Registering a key or session again returns 409; to change an agent use PATCH /api/v1/private/agents/{agent_key}. The addresses user, telegram, master-arrow, arrow-codex and arrow-claude are reserved.
-//	@Tags			private
+//	@Description	Creates an agent for a session that is not registered yet. Registering a key or session again returns 409; to change an agent use PATCH /api/v1/agent/agents/{agent_key}. The addresses user, telegram, master-arrow, arrow-codex and arrow-claude are reserved.
+//	@Tags			agent
 //	@Accept			json
 //	@Produce		json
 //	@Param			body			body		registerAgentReq	true	"Role and key of an existing session"
 //	@Success		201				{object}	models.Agent
 //	@Failure		400,409,413,500	{object}	errs.HTTPError
-//	@Router			/api/v1/private/agents [post]
+//	@Router			/api/v1/agent/agents [post]
 func (c *Controller) PostAgent() echo.HandlerFunc {
 	return func(ectx echo.Context) error {
 		in, err := handlePostAgentIn(ectx)

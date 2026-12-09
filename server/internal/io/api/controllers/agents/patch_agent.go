@@ -25,14 +25,15 @@ type updateAgentReq struct {
 //
 //	@Summary		Change an agent
 //	@Description	Changes the given fields of an agent. agent_key renames the agent and keeps its history; reserved addresses (user, telegram, master-arrow, arrow-codex, arrow-claude) cannot be renamed or taken, and an address already in use gives 409. harness and session_id are passed together: this moves an agent, including master-arrow, to another session.
-//	@Tags			private
+//	@Tags			agent
 //	@Accept			json
 //	@Produce		json
-//	@Param			agent_key		path		string			true	"Agent address"
-//	@Param			body			body		updateAgentReq	true	"Fields to change"
-//	@Success		200				{object}	models.Agent
-//	@Failure		400,404,409,500	{object}	errs.HTTPError
-//	@Router			/api/v1/private/agents/{agent_key} [patch]
+//	@Param			agent_key				path		string			true	"Agent address"
+//	@Param			body					body		updateAgentReq	true	"Fields to change"
+//	@Success		200						{object}	models.Agent
+//	@Failure		400,401,403,404,409,500	{object}	errs.HTTPError
+//	@Router			/api/v1/agent/agents/{agent_key} [patch]
+//	@Router			/api/v1/user/agents/{agent_key} [patch]
 func (c *Controller) PatchAgent() echo.HandlerFunc {
 	return func(ectx echo.Context) error {
 		key, fields, err := handlePatchAgentIn(ectx)

@@ -9,7 +9,7 @@ import (
 
 	"braces.dev/errtrace"
 
-	"github.com/doxanocap/arrow/server/internal/app/api"
+	"github.com/doxanocap/arrow/server/internal/apps/api"
 )
 
 // @title			Arrow API

@@ -16,16 +16,9 @@ type Service interface {
 }
 
 type Controller struct {
-	service      Service
-	masterPrompt string
+	service Service
 }
 
 func New(service Service) Controller {
 	return Controller{service: service}
-}
-
-// WithMasterPrompt sets the instruction served by GetMasterPrompt.
-func (c Controller) WithMasterPrompt(prompt string) Controller {
-	c.masterPrompt = prompt
-	return c
 }

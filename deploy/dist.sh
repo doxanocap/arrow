@@ -13,7 +13,7 @@ esac
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 dist="$root/dist"
-pkg=github.com/doxanocap/arrow/cli/internal/app
+pkg=github.com/doxanocap/arrow/server/internal/domain/cli/home
 built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 commit=$(git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || true)
 # Release files are served from the latest GitHub release of origin; without a
@@ -27,7 +27,7 @@ case "$remote" in
 esac
 if [ -n "$slug" ]; then source="https://github.com/${slug%.git}/releases/latest/download"; fi
 
-cp "$root/docs/SKILL.md" "$root/cli/internal/app/skill/SKILL.md"
+cp "$root/docs/SKILL.md" "$root/server/internal/domain/cli/install/skill/SKILL.md"
 rm -rf "$dist"
 mkdir -p "$dist"
 work=$(mktemp -d)
@@ -36,10 +36,10 @@ trap 'rm -rf "$work"' EXIT
 for arch in arm64 amd64; do
     mkdir "$work/$arch"
     (
-        cd "$root/cli"
+        cd "$root/server"
         CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath \
-            -ldflags "-s -w -X '$pkg.clientVersion=$version' -X '$pkg.clientCommit=$commit' -X '$pkg.clientBuilt=$built' -X '$pkg.clientSource=$source'" \
-            -o "$work/$arch/arrow" ./cmd/arrow
+            -ldflags "-s -w -X '$pkg.ClientVersion=$version' -X '$pkg.ClientCommit=$commit' -X '$pkg.ClientBuilt=$built' -X '$pkg.ClientSource=$source'" \
+            -o "$work/$arch/arrow" ./cmd/cli
     )
     chmod 755 "$work/$arch/arrow"
     tar -czf "$dist/arrow_${version}_darwin_${arch}.tar.gz" -C "$work/$arch" arrow

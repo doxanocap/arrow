@@ -15,12 +15,12 @@ import (
 //
 //	@Summary		Close a message without a response
 //	@Description	Owner only (owner=<TOKEN>). Sets responded_at without response_id: the request no longer blocks the recipient. An already answered or closed message gives 409.
-//	@Tags			private
+//	@Tags			user
 //	@Param			X-Session-Key	header	string	true	"owner=<install TOKEN>"
 //	@Param			message_id		path	string	true	"Message ID"
 //	@Success		204
 //	@Failure		400,403,409,500	{object}	errs.HTTPError
-//	@Router			/api/v1/private/messages/{message_id}/close [post]
+//	@Router			/api/v1/user/messages/{message_id}/close [post]
 func (c *Controller) PostClose() echo.HandlerFunc {
 	return func(ectx echo.Context) error {
 		id, err := types.ParseMessageID(ectx.Param("message_id"))

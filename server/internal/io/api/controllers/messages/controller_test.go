@@ -20,7 +20,7 @@ import (
 	"github.com/doxanocap/arrow/server/internal/pkg/ctxkey"
 )
 
-const sendPath = "/api/v1/private/messages/send"
+const sendPath = "/api/v1/agent/messages/send"
 
 type sendService struct {
 	messages.Service

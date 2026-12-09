@@ -33,12 +33,12 @@ func (c *Controller) GetAgents() echo.HandlerFunc {
 //
 //	@Summary		Get the full agent registry
 //	@Description	For the owner window: harness, description, cwd and session_id of every agent.
-//	@Tags			private
+//	@Tags			user
 //	@Produce		json
 //	@Param			X-Session-Key	header		string	true	"Owner window: owner=<TOKEN>"
 //	@Success		200				{array}		models.OwnerAgent
 //	@Failure		400,403,404,500	{object}	errs.HTTPError
-//	@Router			/api/v1/private/agents [get]
+//	@Router			/api/v1/user/agents [get]
 func (c *Controller) GetOwnerAgents() echo.HandlerFunc {
 	return func(ectx echo.Context) error {
 		ctx := ectx.Request().Context()

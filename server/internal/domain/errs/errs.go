@@ -21,6 +21,10 @@ func ErrBadRequest() *HTTPError {
 	return NewHTTPError(http.StatusBadRequest, "invalid request")
 }
 
+func ErrUnauthorized() *HTTPError {
+	return NewHTTPError(http.StatusUnauthorized, "unauthorized")
+}
+
 func ErrForbidden() *HTTPError {
 	return NewHTTPError(http.StatusForbidden, "forbidden")
 }

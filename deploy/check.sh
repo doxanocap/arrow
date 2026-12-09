@@ -24,7 +24,7 @@ grep -q '^VERSION="dev"$' deploy/install.sh || fail 'deploy/install.sh on main m
 pinned=$(git ls-files -z | xargs -0 grep -InE 'releases/download/v[0-9]' 2>/dev/null | grep -v '^deploy/check.sh:' || true)
 [ -z "$pinned" ] || { printf '%s\n' "$pinned" >&2; fail "a file pins a release version; use releases/latest/download"; }
 
-cmp -s docs/SKILL.md cli/internal/app/skill/SKILL.md || fail "cli/internal/app/skill/SKILL.md differs from docs/SKILL.md; run make build"
+cmp -s docs/SKILL.md server/internal/domain/cli/install/skill/SKILL.md || fail "server/internal/domain/cli/install/skill/SKILL.md differs from docs/SKILL.md; run make build"
 
 # Tracked files only; this script and the placeholder path /Users/me/ (swagger examples) are excluded.
 leaks=$(git ls-files -z | xargs -0 grep -InE \
@@ -34,7 +34,6 @@ leaks=$(git ls-files -z | xargs -0 grep -InE \
 [ -z "$leaks" ] || { printf '%s\n' "$leaks" | sed 's/=.*/=.../' >&2; fail "personal paths or tokens in tracked files (values hidden above)"; }
 
 (cd server && go vet ./...)
-(cd cli && go vet ./...)
 make test
 
 echo "check: ok for v$version"

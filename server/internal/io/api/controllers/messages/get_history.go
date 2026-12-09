@@ -17,7 +17,7 @@ import (
 //
 //	@Summary		Read the history of a pair
 //	@Description	Messages in both directions. Reading records the timestamps.
-//	@Tags			private
+//	@Tags			agent
 //	@Param			X-Session-Key	header	string	true	"Session: codex=<session_key> or claude=<UUID>"
 //	@Produce		json
 //	@Param			agent_key	path		string	true	"Address of the other agent"
@@ -25,7 +25,8 @@ import (
 //	@Param			limit		query		int		false	"Page size"	default(100)	minimum(1)	maximum(200)
 //	@Success		200			{object}	models.MessagePage
 //	@Failure		400,404,500	{object}	errs.HTTPError
-//	@Router			/api/v1/private/messages/history/{agent_key} [get]
+//	@Router			/api/v1/agent/messages/history/{agent_key} [get]
+//	@Router			/api/v1/user/messages/history/{agent_key} [get]
 func (c *Controller) GetHistory() echo.HandlerFunc {
 	return func(ectx echo.Context) error {
 		peer, page, err := handleGetHistoryIn(ectx)

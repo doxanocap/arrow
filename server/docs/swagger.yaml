@@ -139,11 +139,6 @@ definitions:
       job:
         type: string
     type: object
-  models.MasterPrompt:
-    properties:
-      prompt:
-        type: string
-    type: object
   models.Message:
     properties:
       ack_at:
@@ -302,6 +297,347 @@ info:
   title: Arrow API
   version: "0.1"
 paths:
+  /api/v1/agent/agents:
+    post:
+      consumes:
+      - application/json
+      description: Creates an agent for a session that is not registered yet. Registering
+        a key or session again returns 409; to change an agent use PATCH /api/v1/agent/agents/{agent_key}.
+        The addresses user, telegram, master-arrow, arrow-codex and arrow-claude are
+        reserved.
+      parameters:
+      - description: Role and key of an existing session
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/agents.registerAgentReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Register an agent session
+      tags:
+      - agent
+  /api/v1/agent/agents/{agent_key}:
+    patch:
+      consumes:
+      - application/json
+      description: 'Changes the given fields of an agent. agent_key renames the agent
+        and keeps its history; reserved addresses (user, telegram, master-arrow, arrow-codex,
+        arrow-claude) cannot be renamed or taken, and an address already in use gives
+        409. harness and session_id are passed together: this moves an agent, including
+        master-arrow, to another session.'
+      parameters:
+      - description: Agent address
+        in: path
+        name: agent_key
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/agents.updateAgentReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Change an agent
+      tags:
+      - agent
+  /api/v1/agent/agents/me:
+    get:
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Get the current agent
+      tags:
+      - agent
+  /api/v1/agent/messages/{message_id}/ack:
+    post:
+      description: The author of a request acknowledges a specific response. The first
+        ACK sets ack_at; a repeat keeps the original time.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Response ID
+        in: path
+        name: message_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Acknowledge a response by its message ID
+      tags:
+      - agent
+  /api/v1/agent/messages/{message_id}/take:
+    post:
+      description: For a request, the oldest waiting request is taken. The operation
+        sets received_at.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: message_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Take a message by ID
+      tags:
+      - agent
+  /api/v1/agent/messages/history/{agent_key}:
+    get:
+      description: Messages in both directions. Reading records the timestamps.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Address of the other agent
+        in: path
+        name: agent_key
+        required: true
+        type: string
+      - description: Cursor of the previous page
+        in: query
+        name: after
+        type: string
+      - default: 100
+        description: Page size
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MessagePage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Read the history of a pair
+      tags:
+      - agent
+  /api/v1/agent/messages/inbox:
+    get:
+      description: Incoming messages of the calling agent. Reading the list records
+        the timestamps.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Cursor of the previous page
+        in: query
+        name: after
+        type: string
+      - default: 100
+        description: Page size
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MessagePage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Read own inbox
+      tags:
+      - agent
+  /api/v1/agent/messages/send:
+    post:
+      consumes:
+      - application/json
+      description: Give to for a new message or reply_to for a final response. parent_uid
+        links the new message to its source; a steer of up to 256 characters bypasses
+        the queue.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Recipients, text and an optional timeout in seconds
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/messages.sendMessageReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SendResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Send a request, a note or a final response
+      tags:
+      - agent
   /api/v1/agents:
     get:
       produces:
@@ -407,490 +743,6 @@ paths:
       summary: Get messages by filters
       tags:
       - messages
-  /api/v1/private/agents:
-    get:
-      description: 'For the owner window: harness, description, cwd and session_id
-        of every agent.'
-      parameters:
-      - description: 'Owner window: owner=<TOKEN>'
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            items:
-              $ref: '#/definitions/models.OwnerAgent'
-            type: array
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Get the full agent registry
-      tags:
-      - private
-    post:
-      consumes:
-      - application/json
-      description: Creates an agent for a session that is not registered yet. Registering
-        a key or session again returns 409; to change an agent use PATCH /api/v1/private/agents/{agent_key}.
-        The addresses user, telegram, master-arrow, arrow-codex and arrow-claude are
-        reserved.
-      parameters:
-      - description: Role and key of an existing session
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/agents.registerAgentReq'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/models.Agent'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "413":
-          description: Request Entity Too Large
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Register an agent session
-      tags:
-      - private
-  /api/v1/private/agents/{agent_key}:
-    get:
-      description: 'For the owner window: harness, description, cwd and session_id.'
-      parameters:
-      - description: 'Owner window: owner=<TOKEN>'
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      - description: Agent address
-        in: path
-        name: agent_key
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.OwnerAgent'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Get the full data of an agent
-      tags:
-      - private
-    patch:
-      consumes:
-      - application/json
-      description: 'Changes the given fields of an agent. agent_key renames the agent
-        and keeps its history; reserved addresses (user, telegram, master-arrow, arrow-codex,
-        arrow-claude) cannot be renamed or taken, and an address already in use gives
-        409. harness and session_id are passed together: this moves an agent, including
-        master-arrow, to another session.'
-      parameters:
-      - description: Agent address
-        in: path
-        name: agent_key
-        required: true
-        type: string
-      - description: Fields to change
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/agents.updateAgentReq'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.Agent'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Change an agent
-      tags:
-      - private
-  /api/v1/private/agents/me:
-    get:
-      parameters:
-      - description: 'Session: codex=<session_key> or claude=<UUID>'
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.Agent'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Get the current agent
-      tags:
-      - private
-  /api/v1/private/master-prompt:
-    get:
-      description: 'For the owner window: the instruction a built-in master session
-        starts with, the same text a headless session receives. A new interactive
-        session should start with it.'
-      parameters:
-      - description: 'Owner window: owner=<TOKEN>'
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.MasterPrompt'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Get the master instruction
-      tags:
-      - private
-  /api/v1/private/messages/{message_id}/ack:
-    post:
-      description: The author of a request acknowledges a specific response. The first
-        ACK sets ack_at; a repeat keeps the original time.
-      parameters:
-      - description: 'Session: codex=<session_key> or claude=<UUID>'
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      - description: Response ID
-        in: path
-        name: message_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: No Content
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Acknowledge a response by its message ID
-      tags:
-      - private
-  /api/v1/private/messages/{message_id}/close:
-    post:
-      description: 'Owner only (owner=<TOKEN>). Sets responded_at without response_id:
-        the request no longer blocks the recipient. An already answered or closed
-        message gives 409.'
-      parameters:
-      - description: owner=<install TOKEN>
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      - description: Message ID
-        in: path
-        name: message_id
-        required: true
-        type: string
-      responses:
-        "204":
-          description: No Content
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Close a message without a response
-      tags:
-      - private
-  /api/v1/private/messages/{message_id}/take:
-    post:
-      description: For a request, the oldest waiting request is taken. The operation
-        sets received_at.
-      parameters:
-      - description: 'Session: codex=<session_key> or claude=<UUID>'
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      - description: Message ID
-        in: path
-        name: message_id
-        required: true
-        type: string
-      responses:
-        "204":
-          description: No Content
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Take a message by ID
-      tags:
-      - private
-  /api/v1/private/messages/history/{agent_key}:
-    get:
-      description: Messages in both directions. Reading records the timestamps.
-      parameters:
-      - description: 'Session: codex=<session_key> or claude=<UUID>'
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      - description: Address of the other agent
-        in: path
-        name: agent_key
-        required: true
-        type: string
-      - description: Cursor of the previous page
-        in: query
-        name: after
-        type: string
-      - default: 100
-        description: Page size
-        in: query
-        maximum: 200
-        minimum: 1
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.MessagePage'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Read the history of a pair
-      tags:
-      - private
-  /api/v1/private/messages/inbox:
-    get:
-      description: Incoming messages of the calling agent. Reading the list records
-        the timestamps.
-      parameters:
-      - description: 'Session: codex=<session_key> or claude=<UUID>'
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      - description: Cursor of the previous page
-        in: query
-        name: after
-        type: string
-      - default: 100
-        description: Page size
-        in: query
-        maximum: 200
-        minimum: 1
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.MessagePage'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Read own inbox
-      tags:
-      - private
-  /api/v1/private/messages/send:
-    post:
-      consumes:
-      - application/json
-      description: Give to for a new message or reply_to for a final response. parent_uid
-        links the new message to its source; a steer of up to 256 characters bypasses
-        the queue.
-      parameters:
-      - description: 'Session: codex=<session_key> or claude=<UUID>'
-        in: header
-        name: X-Session-Key
-        required: true
-        type: string
-      - description: Recipients, text and an optional timeout in seconds
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/messages.sendMessageReq'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.SendResult'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "413":
-          description: Request Entity Too Large
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/errs.HTTPError'
-      summary: Send a request, a note or a final response
-      tags:
-      - private
   /api/v1/providers/claude/threads:
     get:
       description: The server reads Claude Code session files. The response holds
@@ -1016,4 +868,380 @@ paths:
       summary: Get overdue requests by recipient
       tags:
       - messages
+  /api/v1/user/agents:
+    get:
+      description: 'For the owner window: harness, description, cwd and session_id
+        of every agent.'
+      parameters:
+      - description: 'Owner window: owner=<TOKEN>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.OwnerAgent'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Get the full agent registry
+      tags:
+      - user
+  /api/v1/user/agents/{agent_key}:
+    patch:
+      consumes:
+      - application/json
+      description: 'Changes the given fields of an agent. agent_key renames the agent
+        and keeps its history; reserved addresses (user, telegram, master-arrow, arrow-codex,
+        arrow-claude) cannot be renamed or taken, and an address already in use gives
+        409. harness and session_id are passed together: this moves an agent, including
+        master-arrow, to another session.'
+      parameters:
+      - description: Agent address
+        in: path
+        name: agent_key
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/agents.updateAgentReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Change an agent
+      tags:
+      - agent
+  /api/v1/user/agents/me:
+    get:
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Get the current agent
+      tags:
+      - agent
+  /api/v1/user/messages/{message_id}/ack:
+    post:
+      description: The author of a request acknowledges a specific response. The first
+        ACK sets ack_at; a repeat keeps the original time.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Response ID
+        in: path
+        name: message_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Acknowledge a response by its message ID
+      tags:
+      - agent
+  /api/v1/user/messages/{message_id}/close:
+    post:
+      description: 'Owner only (owner=<TOKEN>). Sets responded_at without response_id:
+        the request no longer blocks the recipient. An already answered or closed
+        message gives 409.'
+      parameters:
+      - description: owner=<install TOKEN>
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: message_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Close a message without a response
+      tags:
+      - user
+  /api/v1/user/messages/{message_id}/take:
+    post:
+      description: For a request, the oldest waiting request is taken. The operation
+        sets received_at.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Message ID
+        in: path
+        name: message_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Take a message by ID
+      tags:
+      - agent
+  /api/v1/user/messages/history/{agent_key}:
+    get:
+      description: Messages in both directions. Reading records the timestamps.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Address of the other agent
+        in: path
+        name: agent_key
+        required: true
+        type: string
+      - description: Cursor of the previous page
+        in: query
+        name: after
+        type: string
+      - default: 100
+        description: Page size
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MessagePage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Read the history of a pair
+      tags:
+      - agent
+  /api/v1/user/messages/inbox:
+    get:
+      description: Incoming messages of the calling agent. Reading the list records
+        the timestamps.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Cursor of the previous page
+        in: query
+        name: after
+        type: string
+      - default: 100
+        description: Page size
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MessagePage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Read own inbox
+      tags:
+      - agent
+  /api/v1/user/messages/send:
+    post:
+      consumes:
+      - application/json
+      description: Give to for a new message or reply_to for a final response. parent_uid
+        links the new message to its source; a steer of up to 256 characters bypasses
+        the queue.
+      parameters:
+      - description: 'Session: codex=<session_key> or claude=<UUID>'
+        in: header
+        name: X-Session-Key
+        required: true
+        type: string
+      - description: Recipients, text and an optional timeout in seconds
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/messages.sendMessageReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SendResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Send a request, a note or a final response
+      tags:
+      - agent
 swagger: "2.0"

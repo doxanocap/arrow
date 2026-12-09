@@ -61,11 +61,6 @@ func (m *OwnerAgents) FromEntity(agents []entity.Agent) OwnerAgents {
 	})
 }
 
-// MasterPrompt is the instruction a built-in master session starts with.
-type MasterPrompt struct {
-	Prompt string `json:"prompt"`
-}
-
 type PublicAgent struct {
 	Key  types.AgentKey `json:"agent_key" swaggertype:"string"`
 	Role string         `json:"role"`
