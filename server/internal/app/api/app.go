@@ -133,7 +133,7 @@ func (a *App) Serve(ctx context.Context) error {
 		codexCache,
 		agentService,
 		cfg.Telegram,
-	)
+	).WithClaudeCatalog(claudeClient)
 
 	messageService := messages.NewService(a.storage.SQLite(), messageResolver)
 	jobs := []worker.Job{

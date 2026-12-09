@@ -11,6 +11,7 @@ type Service struct {
 	repo       contracts.Repository
 	telegram   contracts.TelegramClient
 	codexCache contracts.CodexCache
+	claude     contracts.ClaudeCatalog
 	handlers   *telegram.Handlers
 }
 
@@ -28,4 +29,10 @@ func NewService(
 		codexCache: codexCache,
 		handlers:   telegram.NewHandlers(repo, tg, resolver, codexCache, builtins, cfg),
 	}
+}
+
+// WithClaudeCatalog enables the Claude conversation catalog.
+func (s *Service) WithClaudeCatalog(catalog contracts.ClaudeCatalog) *Service {
+	s.claude = catalog
+	return s
 }

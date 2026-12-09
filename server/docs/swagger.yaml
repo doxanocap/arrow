@@ -745,6 +745,45 @@ paths:
       summary: Отправить поручение, заметку или итоговый ответ
       tags:
       - private
+  /api/v1/providers/claude/threads:
+    get:
+      description: Сервер читает файлы сессий Claude Code. Ответ содержит id, название
+        и время изменения, без текста бесед.
+      parameters:
+      - description: Абсолютный путь рабочей папки (точное совпадение)
+        in: query
+        name: cwd
+        required: true
+        type: string
+      - description: Курсор предыдущей страницы
+        in: query
+        name: after
+        type: string
+      - default: 100
+        description: Page size
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ThreadPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/errs.HTTPError'
+      summary: Найти сессии Claude Code по рабочей папке
+      tags:
+      - claude
   /api/v1/providers/codex/threads:
     get:
       parameters:

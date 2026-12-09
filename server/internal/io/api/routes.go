@@ -21,8 +21,10 @@ func (s *Server) SetupRoutes(
 
 	v1.GET("/status", st.GetStatus())
 
+	t := threads.New(catalog)
 	providers := v1.Group("/providers")
 	providers.GET("/codex/threads", threads.GetThreads(catalog))
+	providers.GET("/claude/threads", t.GetClaudeThreads())
 
 	agents := v1.Group("/agents")
 	agents.GET("", a.GetAgents())

@@ -35,3 +35,8 @@ type CodexCache interface {
 	ListThreads(ctx context.Context, cwd, cursor string, refresh bool) (dto.ThreadPage, error)
 	ListAgentThreads(agents []entity.Agent) ([]dto.Thread, bool)
 }
+
+// ClaudeCatalog lists Claude Code conversations found on disk.
+type ClaudeCatalog interface {
+	ListThreads(ctx context.Context, cwd types.CWD, page dto.Page) (dto.ThreadPage, error)
+}

@@ -11,11 +11,13 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"github.com/doxanocap/arrow/server/internal/domain/entity/dto"
+	"github.com/doxanocap/arrow/server/internal/domain/entity/types"
 	"github.com/doxanocap/arrow/server/internal/domain/errs"
 )
 
 type Service interface {
 	ListCodexThreads(context.Context, string, string, bool) (dto.ThreadPage, error)
+	ListClaudeThreads(ctx context.Context, cwd types.CWD, page dto.Page) (dto.ThreadPage, error)
 }
 
 type threadsRequest struct {

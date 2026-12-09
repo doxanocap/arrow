@@ -707,6 +707,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/providers/claude/threads": {
+            "get": {
+                "description": "Сервер читает файлы сессий Claude Code. Ответ содержит id, название и время изменения, без текста бесед.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "claude"
+                ],
+                "summary": "Найти сессии Claude Code по рабочей папке",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Абсолютный путь рабочей папки (точное совпадение)",
+                        "name": "cwd",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Курсор предыдущей страницы",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 200,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 100,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ThreadPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errs.HTTPError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/providers/codex/threads": {
             "get": {
                 "produces": [

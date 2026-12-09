@@ -25,6 +25,9 @@ type Client struct {
 	sessionsDir string
 	err         error
 	template    templates.Template
+	projectsDir string
+	// transcripts caches parsed session files for the thread catalog.
+	transcripts *lru.Cache[string, transcript]
 	// waking holds sessions with a running `claude -p --resume` started by Arrow.
 	waking *lru.Cache[string, struct{}]
 }
@@ -49,7 +52,21 @@ func New(cfg config.Claude, template templates.Template) (*Client, error) {
 		lookErr = errtrace.Errorf("Claude Code is unavailable: %w", lookErr)
 	}
 
-	return &Client{binary: binary, sessionsDir: dir, err: lookErr, template: template, waking: waking}, nil
+	transcripts, err := lru.New[string, transcript](transcriptCacheSize)
+	if err != nil {
+		return nil, errtrace.Wrap(err)
+	}
+
+	return &Client{
+		binary:      binary,
+		sessionsDir: dir,
+		// Session files live next to the registry of running sessions.
+		projectsDir: filepath.Join(filepath.Dir(dir), "projects"),
+		transcripts: transcripts,
+		err:         lookErr,
+		template:    template,
+		waking:      waking,
+	}, nil
 }
 
 // Err reports why Claude Code cannot be used; nil when it is available.
